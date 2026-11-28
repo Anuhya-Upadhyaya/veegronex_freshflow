@@ -1,0 +1,385 @@
+/* FreshFlow visual theme — CSS only. Existing markup and behaviour remain unchanged. */
+:root {
+  --ff-royal: #020305;
+  --ff-black: #000000;
+  --ff-white: #FFFFFF;
+  --ff-purple: #5630A8;
+  --ff-purple-2: #7652C8;
+  --ff-violet: #9678E8;
+  --ff-lilac: #EDE7FA;
+  --ff-lilac-2: #F5F1FC;
+  --ff-lavender: #DCD1F3;
+  --ff-ink: #211936;
+  --ff-muted: #746C84;
+  --ff-line: #E6DFF1;
+  --ff-shadow: 0 14px 38px rgba(39, 19, 78, .09);
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  background: #F5F2FB !important;
+  color: var(--ff-ink) !important;
+  font-family: Inter, "Segoe UI", Arial, sans-serif !important;
+}
+button, input, select, textarea { font: inherit; }
+button { transition: transform .18s ease, box-shadow .18s ease, background .18s ease, border-color .18s ease !important; }
+button:hover { filter: brightness(1.035); }
+:focus-visible { outline: 3px solid rgba(118,82,200,.35) !important; outline-offset: 2px; }
+
+/* Shared app canvases */
+.admin-dashboard, .admin-main, .analytics-page, .customer-directory,
+.fv-page, .ac-page, .correction-admin, .entry-page,
+.register-page, .protected-route-loading, .app-loading {
+  background: radial-gradient(ellipse at 90% 0%, rgba(220,209,243,.55), transparent 34%), #F7F5FC !important;
+  color: var(--ff-ink) !important;
+}
+.freshflow-admin-layout, .freshflow-admin-content { background: #F7F5FC !important; }
+.freshflow-admin-content { min-width: 0 !important; }
+.admin-main, .analytics-content, .customer-directory-main, .fv-shell,
+.ac-shell, .correction-shell, .entry-shell { color: var(--ff-ink) !important; }
+
+/* Navigation */
+.freshflow-sidebar {
+  background: linear-gradient(165deg, #020305 0%, #171027 48%, #34205D 100%) !important;
+  color: #fff !important;
+  box-shadow: 12px 0 35px rgba(22,10,45,.16) !important;
+  border-right: 1px solid rgba(255,255,255,.1) !important;
+}
+.freshflow-sidebar-logo { background: linear-gradient(135deg,#BBA8F2,#7652C8) !important; color: #160C2D !important; box-shadow: 0 7px 18px rgba(150,120,232,.24) !important; }
+.freshflow-sidebar-brand h2, .freshflow-sidebar-brand p { color: #fff !important; }
+.freshflow-sidebar-brand p, .freshflow-sidebar-label { color: #C6B9E5 !important; }
+.freshflow-sidebar-link { color: #EAE4F7 !important; border: 1px solid transparent !important; }
+.freshflow-sidebar-link:hover, .freshflow-sidebar-link.active { background: linear-gradient(100deg,rgba(150,120,232,.30),rgba(118,82,200,.18)) !important; border-color: rgba(207,190,246,.22) !important; color: #fff !important; box-shadow: inset 3px 0 #BDA8F3 !important; }
+.freshflow-sidebar-logout { border-color: rgba(221,210,246,.35) !important; color: #fff !important; }
+
+/* Admin dashboard and analytics */
+.admin-topbar, .analytics-topbar, .customer-directory-topline,
+.fv-top, .ac-top, .correction-top, .entry-topbar {
+  color: var(--ff-ink) !important;
+}
+.admin-page-title, .analytics-title, .customer-hero h1, .customer-heading,
+.fv-heading, .ac-heading, .correction-title, .entry-heading,
+.register-heading, .login-card h1, .login-card h2, .login-card h3 {
+  color: #24153F !important;
+}
+.admin-breadcrumb, .analytics-breadcrumb, .analytics-subtitle,
+.customer-breadcrumb, .fv-muted, .ac-muted, .entry-footnote,
+.admin-stat-caption, .analytics-stat-caption { color: #7A718C !important; }
+.admin-panel, .admin-stat-card, .analytics-panel, .analytics-filter-panel,
+.analytics-stat-card, .customer-directory-panel, .customer-summary-card,
+.fv-card, .ac-card, .correction-card, .entry-card, .register-card {
+  background: rgba(255,255,255,.94) !important;
+  border: 1px solid var(--ff-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--ff-shadow) !important;
+}
+.admin-stat-card, .analytics-stat-card, .customer-summary-card { position: relative; overflow: hidden; }
+.admin-stat-card::before, .analytics-stat-card::before, .customer-summary-card::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 4px;
+  background: linear-gradient(90deg,#5630A8,#9678E8,#D5C7F5) !important;
+}
+.admin-stat-icon, .summary-icon, .customer-avatar, .admin-avatar,
+.admin-user-avatar, .entry-logo, .fv-logo, .ac-logo {
+  background: linear-gradient(135deg,#EDE7FA,#DCD1F3) !important;
+  color: #5630A8 !important;
+  border-color: #D8CBF0 !important;
+}
+.admin-stat-number, .analytics-stat-number, .summary-value { color: #38206F !important; }
+.admin-panel-header, .analytics-panel-header, .fv-card-head, .entry-card-head,
+.customer-panel-heading, .correction-card-head { border-color: var(--ff-line) !important; }
+
+/* Buttons and action controls */
+.admin-refresh-button, .admin-approve-button, .analytics-button:not(.secondary),
+.fv-btn.primary, .ac-btn.primary, .correction-approve, .entry-submit,
+.login-button, .register-submit, .button-primary {
+  color: #fff !important;
+  background: linear-gradient(110deg,#3B216F 0%,#6540B1 52%,#8868D5 100%) !important;
+  border: 1px solid #5C3A9F !important;
+  box-shadow: 0 9px 20px rgba(86,48,168,.22) !important;
+}
+.admin-refresh-button:hover, .admin-approve-button:hover, .analytics-button:not(.secondary):hover,
+.fv-btn.primary:hover, .ac-btn.primary:hover, .correction-approve:hover,
+.entry-submit:hover, .login-button:hover, .register-submit:hover, .button-primary:hover {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 12px 24px rgba(86,48,168,.3) !important;
+}
+.admin-delete-button, .correction-reject, .ac-btn.danger { background: #FFF0F2 !important; color: #A52B4A !important; border-color: #F2C9D2 !important; }
+.analytics-button.secondary, .fv-btn, .ac-btn, .correction-refresh,
+.correction-back, .customer-back-button, .button-secondary {
+  background: #F1ECFA !important; color: #4A2A83 !important; border: 1px solid #D8CBF0 !important;
+}
+.admin-nav-button { color: #55358F !important; }
+.admin-nav-button.active { background: #EDE7FA !important; color: #32175F !important; }
+
+/* Inputs */
+input, select, textarea, .analytics-input, .admin-search, .admin-select,
+.customer-search-box input, .fv-field input, .fv-field select, .fv-field textarea,
+.ac-field input, .ac-field select, .ac-field textarea, .entry-field input,
+.entry-field select, .register-field input, .login-card input {
+  background: #FFFEFF !important;
+  color: #251B38 !important;
+  border: 1px solid #D9D0E9 !important;
+  border-radius: 11px !important;
+  box-shadow: inset 0 1px 2px rgba(30,15,60,.025) !important;
+}
+input::placeholder, textarea::placeholder { color: #A49AAF !important; }
+input:focus, select:focus, textarea:focus { border-color: #8868D5 !important; box-shadow: 0 0 0 3px rgba(136,104,213,.14) !important; }
+label, .analytics-field label, .customer-section-label, .register-field label { color: #594B70 !important; }
+
+/* Tables */
+.admin-table, .analytics-table, .customer-directory-table, .fv-table,
+.entry-table { background: #fff !important; color: #302442 !important; }
+.admin-table th, .analytics-table th, .customer-directory-table th,
+.fv-table th, .entry-table th {
+  background: #F0EAF9 !important; color: #4A2D7A !important;
+  border-color: #E4DCF1 !important;
+}
+.admin-table td, .analytics-table td, .customer-directory-table td,
+.fv-table td, .entry-table td { border-color: #EEE9F5 !important; color: #443A52 !important; }
+.admin-table tbody tr:nth-child(even), .analytics-table tbody tr:nth-child(even),
+.customer-directory-table tbody tr:nth-child(even), .fv-table tbody tr:nth-child(even),
+.entry-table tbody tr:nth-child(even) { background: #FBF9FE !important; }
+.admin-table tbody tr:hover, .analytics-table tbody tr:hover,
+.customer-directory-table tbody tr:hover, .fv-table tbody tr:hover,
+.entry-table tbody tr:hover { background: #F3EEFB !important; }
+
+/* Customer directory */
+.customer-hero {
+  background: linear-gradient(120deg,#21123F 0%,#4B2A83 58%,#8263C7 100%) !important;
+  color: #fff !important; border-radius: 22px !important;
+  box-shadow: 0 18px 40px rgba(48,25,91,.2) !important;
+}
+.customer-hero h1, .customer-hero p, .customer-hero .customer-eyebrow { color: #fff !important; }
+.customer-hero-art { opacity: .95 !important; }
+.hero-art-card { background: rgba(255,255,255,.14) !important; border-color: rgba(255,255,255,.25) !important; backdrop-filter: blur(12px) !important; }
+.customer-live-indicator { background: #F1ECFA !important; color: #52338A !important; border-color: #DED3F1 !important; }
+.customer-panel-footer, .customer-panel-heading { border-color: #E8E0F2 !important; }
+
+/* Login and registration */
+.login-page { background: #F4F0FB !important; }
+.login-hero {
+  background-image: linear-gradient(145deg,rgba(12,7,25,.15),rgba(34,15,66,.52) 55%,rgba(2,3,5,.9)), url("./assets/hero.jpg") !important;
+  background-size: cover !important; background-position: center !important;
+}
+.login-hero::before { background: rgba(174,145,245,.28) !important; }
+.login-hero::after { background: rgba(119,82,196,.25) !important; }
+.hero-label, .hero-bottom-line { color: #F1EAFE !important; }
+.hero-content h1, .hero-content h2 { color: #fff !important; text-shadow: 0 4px 24px rgba(0,0,0,.28) !important; }
+.login-section { background: radial-gradient(circle at 90% 5%,#E8DFF8 0%,#F7F4FC 38%,#FFFFFF 78%) !important; }
+.login-card, .register-card {
+  background: rgba(255,255,255,.94) !important; border: 1px solid #E3D9F2 !important;
+  box-shadow: 0 22px 65px rgba(42,22,78,.13) !important;
+}
+.login-card h1, .register-heading { color: #35205F !important; }
+.login-description, .register-eyebrow { color: #796B91 !important; }
+.role-toggle { background: #EEE8F8 !important; border-color: #DED3F0 !important; }
+.role-toggle button[aria-pressed="true"], .role-toggle button.active,
+.role-toggle .active { background: linear-gradient(110deg,#4B2A83,#8060C8) !important; color: #fff !important; }
+.forgot-password, .register-link a, .register-link { color: #6743A9 !important; }
+.demo-box, .security-info, .register-security {
+  background: linear-gradient(110deg,#F2EDFA,#FAF8FE) !important;
+  border: 1px solid #E1D7F0 !important; color: #66577E !important;
+}
+.back-to-home, .register-return-button { background: rgba(26,14,48,.88) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.25) !important; }
+.system-status { color: #614A8B !important; }
+
+/* Landing page */
+.landing-page { --forest:#24133F !important; --forest-deep:#10091F !important; --leaf:#CBB8F4 !important; --cream:#F5F1FC !important; --ink:#281B3D !important; --muted:#786D89 !important; background:#F5F1FC !important; color:#281B3D !important; }
+.landing-hero { background: linear-gradient(125deg,#11091F 0%,#2C1750 54%,#6746A9 100%) !important; }
+.landing-nav, .landing-brand, .landing-nav-links { color:#fff !important; }
+.brand-mark { background:linear-gradient(135deg,#CBB8F4,#8E70D1) !important; color:#24133F !important; border-color:#DCCFF7 !important; }
+.landing-about, .features-section, .workflow-section, .freshflow-section { background:#F7F4FC !important; color:#281B3D !important; }
+.feature-card, .price-card, .hero-chart { background:rgba(255,255,255,.94) !important; color:#281B3D !important; border:1px solid #E5DCF2 !important; box-shadow:var(--ff-shadow) !important; }
+.feature-icon, .mini-icon, .small-card-icon { background:#EDE7FA !important; color:#5630A8 !important; }
+.landing-cta { background:linear-gradient(120deg,#24133F,#5630A8 60%,#8C6BD2) !important; color:#fff !important; }
+.landing-footer { background:#10091F !important; color:#EDE7FA !important; }
+
+/* Corrections, vegetables and user entry pages */
+.fv-tabs, .ac-tabs, .correction-tabs, .role-toggle { background:#F0EAF9 !important; border-color:#DED4EF !important; }
+.fv-tab, .ac-tabs button, .correction-tabs button { color:#66547F !important; }
+.fv-tab.active, .ac-tabs button.active, .correction-tabs button.active { background:linear-gradient(110deg,#4B2A83,#8060C8) !important; color:#fff !important; box-shadow:0 5px 14px rgba(86,48,168,.18) !important; }
+.fv-message.success, .ac-message.success, .correction-alert.success, .entry-message.success { background:#EAF7F0 !important; color:#226B49 !important; border-color:#C9E8D7 !important; }
+.fv-message.error, .ac-message.error, .correction-alert.error, .entry-message.error, .login-error, .register-error { background:#FFF0F2 !important; color:#A52B4A !important; border-color:#F2CBD4 !important; }
+.entry-card { background:rgba(255,255,255,.96) !important; }
+.entry-veg, .fv-veg-row, .ac-veg { border-color:#E7DFF1 !important; }
+.entry-updated-badge { background:#EDE7FA !important; color:#5630A8 !important; }
+
+/* Chatbot and dialogs */
+.ff-chat-panel { background:#fff !important; border:1px solid #E2D8F0 !important; box-shadow:0 20px 60px rgba(31,14,60,.2) !important; }
+.ff-chat-header { background:linear-gradient(110deg,#24133F,#6845AE) !important; color:#fff !important; }
+.ff-chat-brand, .ff-chat-note { color:inherit !important; }
+.ff-chat-message.assistant { background:#F0EAF9 !important; color:#302243 !important; }
+.ff-chat-launcher, .ff-chat-send { background:linear-gradient(110deg,#4B2A83,#8060C8) !important; color:#fff !important; }
+.admin-detail-modal { background:#fff !important; border:1px solid #E2D8F0 !important; box-shadow:0 25px 80px rgba(25,10,52,.28) !important; }
+.admin-detail-backdrop { background:rgba(15,8,30,.58) !important; }
+
+/* Status pills, empty states and chart accents */
+.admin-role-badge, .customer-record-count, .entry-count, .correction-status,
+.analytics-chart-legend, .analytics-legend-item { background:#F0EAF9 !important; color:#5630A8 !important; border-color:#DED3F0 !important; }
+.admin-entry-empty, .analytics-table-empty, .customer-empty-state,
+.fv-empty, .ac-empty, .entry-empty, .correction-state { color:#81758F !important; }
+.analytics-chart-wrap, .analytics-chart-svg { color:#6946B0 !important; }
+.analytics-legend-dot { background:#7652C8 !important; }
+
+/* Keep mobile layouts readable without altering component structure */
+@media (max-width: 900px) {
+  .login-page { flex-direction:column !important; }
+  .login-hero { width:100% !important; min-height:360px !important; height:42vh !important; }
+  .login-section { width:100% !important; padding:28px 18px !important; }
+  .analytics-content, .customer-directory-main, .admin-main, .fv-shell, .ac-shell, .correction-shell, .entry-shell { padding-left:16px !important; padding-right:16px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+}
+
+/* Targeted purple corrections for elements that retained the old green styling. */
+:root {
+  --ff-chart-purple: #8B6BE0;
+  --ff-chart-purple-light: #C9B8F2;
+  --ff-scroll-track: #F0EAF9;
+  --ff-scroll-thumb: #9274D2;
+}
+
+/* All chart series and markers: override SVG presentation attributes safely. */
+.hero-chart .chart-line,
+.analytics-chart-svg polyline,
+.analytics-chart-svg path:not([fill]),
+.fv-chart polyline,
+.activity-chart polyline {
+  stroke: #A58AE9 !important;
+}
+.hero-chart .chart-legend i,
+.analytics-legend-dot { background: #A58AE9 !important; }
+.hero-chart circle,
+.analytics-chart-svg circle,
+.fv-chart circle,
+.activity-chart circle {
+  fill: #7652C8 !important;
+}
+.hero-chart defs stop { stop-color: #BDA8F0 !important; }
+.hero-chart .chart-legend,
+.hero-chart .chart-caption { color: #D8CCF4 !important; }
+.scroll-cue-line { background: #A58AE9 !important; }
+.scroll-cue, .visual-note, .visual-note-icon { color: #D8CCF4 !important; }
+
+/* Scrollbars and scrollable panels. */
+* {
+  scrollbar-color: #9274D2 #F0EAF9 !important;
+  scrollbar-width: thin;
+}
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-track { background: #F0EAF9 !important; border-radius: 20px; }
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg,#B9A5ED,#7652C8) !important;
+  border: 2px solid #F0EAF9 !important;
+  border-radius: 20px !important;
+}
+*::-webkit-scrollbar-thumb:hover { background: #5630A8 !important; }
+
+/* Brand marks and any existing logo image; no image/content replacement. */
+.freshflow-sidebar-logo,
+.admin-brand-logo,
+.ac-logo,
+.brand-mark,
+.admin-brand img[alt*="logo" i],
+.freshflow-sidebar img[alt*="logo" i],
+.ac-brand img[alt*="logo" i],
+img[alt*="logo" i] {
+  background: linear-gradient(135deg,#E7DDFB 0%,#BBA7EE 52%,#7652C8 100%) !important;
+  color: #24133F !important;
+  border-color: #D1C2F0 !important;
+  box-shadow: 0 7px 20px rgba(86,48,168,.24) !important;
+  filter: hue-rotate(150deg) saturate(.82) !important;
+}
+.freshflow-sidebar-logo, .admin-brand-logo, .ac-logo, .brand-mark { filter: none !important; }
+
+/* Admin navigation subtopics, section labels and secondary headings. */
+.admin-nav-label,
+.analytics-panel-header h2,
+.admin-panel-header h2,
+.customer-panel-heading,
+.fv-card-head,
+.ac-heading small,
+.correction-label,
+.feature-topline,
+.landing-page .section-kicker,
+.admin-section-title,
+.admin-subheading {
+  color: #6846A9 !important;
+}
+.admin-nav-button,
+.freshflow-sidebar-link { color: #EAE4F7 !important; }
+.admin-nav-button.active,
+.admin-nav-button:hover {
+  color: #FFFFFF !important;
+  background: linear-gradient(100deg,rgba(150,120,232,.32),rgba(118,82,200,.22)) !important;
+  box-shadow: inset 3px 0 #BDA8F3 !important;
+}
+
+/* Unread notifications and their action control. */
+.admin-panel div[style*="f0f7ef"],
+.admin-panel div[style*="F0F7EF"] {
+  background: linear-gradient(105deg,#F0EAF9,#E7DDF8) !important;
+  border-left: 3px solid #9274D2 !important;
+}
+.admin-panel [style*="edf5ec"],
+.admin-panel [style*="EDF5EC"] {
+  background: #EDE7FA !important;
+  color: #5630A8 !important;
+}
+.admin-panel [style*="28573a"],
+.admin-panel [style*="28573A"] { color: #5630A8 !important; }
+.admin-panel [style*="718073"] { color: #796B91 !important; }
+.admin-panel [style*="edf1eb"] { border-color: #E6DFF1 !important; }
+
+/* Both price-correction screens and all their sub-elements. */
+.correction-admin, .ac-page {
+  background: radial-gradient(ellipse at 90% 0%,rgba(220,209,243,.55),transparent 35%),#F7F5FC !important;
+  color: #281B3D !important;
+}
+.correction-card, .ac-card, .correction-value, .ac-review, .ac-empty {
+  background: #FFFFFF !important;
+  border-color: #E3D9F2 !important;
+  box-shadow: 0 12px 32px rgba(39,19,78,.08) !important;
+}
+.correction-title, .correction-card h2, .correction-price,
+.ac-heading h1, .ac-veg, .ac-change { color: #4A2A83 !important; }
+.correction-subtitle, .correction-meta, .correction-label,
+.ac-muted, .ac-heading p, .ac-reason b { color: #796B91 !important; }
+.correction-tab, .ac-tab {
+  background: #FFFFFF !important;
+  color: #62458F !important;
+  border-color: #DED4EF !important;
+}
+.correction-tab.active, .ac-tab.active {
+  background: linear-gradient(110deg,#4B2A83,#8060C8) !important;
+  color: #FFFFFF !important;
+  border-color: #6846A9 !important;
+}
+.correction-value, .ac-reason { background: #F7F3FC !important; }
+.correction-reason { background: #F3EEFB !important; border-left-color: #9274D2 !important; }
+.correction-price, .ac-pct.up { color: #6846A9 !important; }
+.correction-approve, .ac-btn.primary {
+  color: #FFFFFF !important;
+  background: linear-gradient(110deg,#3B216F,#7652C8) !important;
+  border-color: #6846A9 !important;
+}
+.correction-refresh, .correction-back, .ac-btn {
+  color: #5630A8 !important;
+  background: #F0EAF9 !important;
+  border-color: #D8CBF0 !important;
+}
+.correction-note, .ac-review input {
+  background: #FFFFFF !important;
+  color: #302442 !important;
+  border-color: #D9D0E9 !important;
+}
+.correction-status, .ac-badge.approved, .ac-pct.up {
+  background: #EDE7FA !important;
+  color: #5630A8 !important;
+}
+.correction-alert.success, .ac-message.success {
+  background: #F0EAF9 !important;
+  color: #5630A8 !important;
+  border-color: #D8CBF0 !important;
+}

@@ -1,26 +1,21 @@
+
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import bearer_scheme, get_current_user
-from app.core.security import create_access_token
-from app.db.session import get_db
-from app.schemas.auth import (
-    LoginRequest,
-    RegisterRequest,
-    TokenResponse,
-)
-from app.services.auth import authenticate_user, register_user
-from datetime import datetime, timedelta, timezone
-from uuid import uuid4
-
 from app.core.config import settings
-from app.models.user_session import UserSession
-from fastapi.security import HTTPAuthorizationCredentials
-from sqlalchemy import select
-
 from app.core.security import create_access_token, decode_access_token
+from app.db.session import get_db
+from app.models.user import User
 from app.models.user_session import UserSession
+from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+from app.services.auth import authenticate_user, register_user
 
 
 router = APIRouter(
@@ -49,6 +44,7 @@ def register(
             email=register_data.email,
             phone=register_data.phone,
             password=register_data.password,
+            role_name=register_data.role,
         )
 
     except ValueError as exc:
@@ -59,7 +55,6 @@ def register(
 
     except IntegrityError:
         db.rollback()
-
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Registration details are already in use",
@@ -72,6 +67,7 @@ def register(
         ),
         "user_id": user.id,
         "username": user.username,
+        "role": user.role.name,
         "status": user.status,
     }
 
@@ -139,13 +135,14 @@ def login(
         "token_type": "bearer",
     }
 
+
 # ============================================================
 # CURRENT USER
 # ============================================================
 
 @router.get("/me")
 def get_me(
-    current_user=Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
     return {
         "id": current_user.id,
@@ -161,6 +158,12 @@ def get_me(
         "approved_at": current_user.approved_at,
         "approved_by": current_user.approved_by,
     }
+
+
+# ============================================================
+# HEARTBEAT
+# ============================================================
+
 @router.post("/heartbeat")
 def heartbeat(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
@@ -189,6 +192,10 @@ def heartbeat(
 
     return {"message": "User activity recorded"}
 
+
+# ============================================================
+# LOGOUT
+# ============================================================
 
 @router.post("/logout")
 def logout(

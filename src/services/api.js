@@ -1,4 +1,3 @@
-
 const API_BASE_URL = "http://127.0.0.1:8000/api/v1";
 
 // ============================================================
@@ -32,32 +31,34 @@ const getErrorMessage = (detail) => {
   }
 
   if (Array.isArray(detail)) {
-    const messages = detail.map((item) => {
-      if (typeof item === "string") {
-        return item;
-      }
+    return detail
+      .map((item) => {
+        if (typeof item === "string") {
+          return item;
+        }
 
-      if (item && typeof item === "object") {
-        const message =
-          typeof item.msg === "string"
-            ? item.msg
-            : typeof item.message === "string"
-              ? item.message
-              : "Validation error";
+        if (item && typeof item === "object") {
+          const message =
+            typeof item.msg === "string"
+              ? item.msg
+              : typeof item.message === "string"
+                ? item.message
+                : "Validation error";
 
-        const location = Array.isArray(item.loc)
-          ? item.loc
-              .filter((part) => ["string", "number"].includes(typeof part))
-              .join(" → ")
-          : "";
+          const location = Array.isArray(item.loc)
+            ? item.loc
+                .filter((part) =>
+                  ["string", "number"].includes(typeof part)
+                )
+                .join(" → ")
+            : "";
 
-        return location ? `${location}: ${message}` : message;
-      }
+          return location ? `${location}: ${message}` : message;
+        }
 
-      return "Invalid input";
-    });
-
-    return messages.join("; ");
+        return "Invalid input";
+      })
+      .join("; ");
   }
 
   if (detail && typeof detail === "object") {
@@ -88,7 +89,9 @@ const apiRequest = async (endpoint, options = {}) => {
 
   const headers = {
     Accept: "application/json",
-    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(options.body
+      ? { "Content-Type": "application/json" }
+      : {}),
     ...(options.headers || {}),
   };
 
@@ -122,8 +125,10 @@ const apiRequest = async (endpoint, options = {}) => {
       }
     } else {
       try {
-        const text = await response.text();
-        data = text ? { detail: text } : null;
+        const responseText = await response.text();
+        data = responseText
+          ? { detail: responseText }
+          : null;
       } catch {
         data = null;
       }
@@ -146,7 +151,9 @@ const apiRequest = async (endpoint, options = {}) => {
     }
 
     if (response.status === 404) {
-      throw new Error(message || "The requested resource was not found.");
+      throw new Error(
+        message || "The requested resource was not found."
+      );
     }
 
     throw new Error(message);
@@ -169,6 +176,8 @@ export const loginUser = async (email, password) => {
   });
 };
 
+// Admin registration is intentionally not permitted.
+
 export const registerUser = async ({
   full_name,
   username,
@@ -176,7 +185,12 @@ export const registerUser = async ({
   phone,
   password,
   confirm_password,
+  role = "user",
 }) => {
+  if (!["user", "customer"].includes(role)) {
+    throw new Error("Invalid registration role.");
+  }
+
   return apiRequest("/auth/register", {
     method: "POST",
     body: JSON.stringify({
@@ -186,6 +200,7 @@ export const registerUser = async ({
       phone,
       password,
       confirm_password,
+      role,
     }),
   });
 };
@@ -308,7 +323,11 @@ export const getAllVegetables = async () => {
   });
 };
 
-export const createVegetable = async ({ name, category, unit }) => {
+export const createVegetable = async ({
+  name,
+  category,
+  unit,
+}) => {
   return apiRequest("/admin/vegetables", {
     method: "POST",
     body: JSON.stringify({
@@ -319,7 +338,10 @@ export const createVegetable = async ({ name, category, unit }) => {
   });
 };
 
-export const setVegetableActive = async (vegetableId, isActive) => {
+export const setVegetableActive = async (
+  vegetableId,
+  isActive
+) => {
   return apiRequest(
     `/admin/vegetables/${vegetableId}/status?is_active=${isActive}`,
     { method: "PATCH" }
@@ -327,9 +349,10 @@ export const setVegetableActive = async (vegetableId, isActive) => {
 };
 
 export const getVegetableTrends = async (vegetableId) => {
-  return apiRequest(`/admin/vegetables/${vegetableId}/trends`, {
-    method: "GET",
-  });
+  return apiRequest(
+    `/admin/vegetables/${vegetableId}/trends`,
+    { method: "GET" }
+  );
 };
 
 // ============================================================
@@ -366,7 +389,7 @@ export const getPriceAnalytics = async ({
 };
 
 // ============================================================
-// PRICE CORRECTION REQUESTS
+// USER — VEGETABLE PRICE CORRECTION REQUESTS
 // ============================================================
 
 export const createPriceCorrectionRequest = async (
@@ -389,14 +412,21 @@ export const getMyCorrectionRequests = async () => {
   });
 };
 
-export const getCorrectionRequests = async (requestStatus = "pending") => {
+// ============================================================
+// ADMIN — VEGETABLE PRICE CORRECTION REQUESTS
+// ============================================================
+
+export const getCorrectionRequests = async (
+  requestStatus = "pending"
+) => {
   const query = requestStatus
     ? `?request_status=${encodeURIComponent(requestStatus)}`
     : "";
 
-  return apiRequest(`/admin/correction-requests${query}`, {
-    method: "GET",
-  });
+  return apiRequest(
+    `/admin/correction-requests${query}`,
+    { method: "GET" }
+  );
 };
 
 export const decideCorrectionRequest = async (
@@ -404,13 +434,16 @@ export const decideCorrectionRequest = async (
   decision,
   admin_note = ""
 ) => {
-  return apiRequest(`/admin/correction-requests/${requestId}/decision`, {
-    method: "PATCH",
-    body: JSON.stringify({
-      decision,
-      admin_note,
-    }),
-  });
+  return apiRequest(
+    `/admin/correction-requests/${requestId}/decision`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        decision,
+        admin_note,
+      }),
+    }
+  );
 };
 
 // ============================================================
@@ -423,13 +456,9 @@ export const sendChatMessage = async (message) => {
     body: JSON.stringify({ message }),
   });
 };
-
 // ============================================================
 // CUSTOMER SUBMISSIONS
 // ============================================================
-
-// Create a separate customer record for every submission.
-// Uses POST /customers instead of updating an existing profile.
 
 export const createCustomerSubmission = async (customer) => {
   return apiRequest("/customers", {
@@ -439,19 +468,106 @@ export const createCustomerSubmission = async (customer) => {
 };
 
 // ============================================================
-// CUSTOMER PROFILE — EXISTING FUNCTIONALITY
+// USER — MY CUSTOMER SUBMISSIONS
 // ============================================================
 
-// Retrieve the logged-in user's saved customer profile.
+export const getMyCustomerSubmissions = async () => {
+  return apiRequest("/customers/mine", {
+    method: "GET",
+  });
+};
+
+// ============================================================
+// USER — CUSTOMER ADDITIONAL WAREHOUSE LOCATIONS
+// ============================================================
+
+export const createCustomerWarehouse = async (
+  customerId,
+  { name, location }
+) => {
+  return apiRequest(`/customers/${customerId}/warehouses`, {
+    method: "POST",
+    body: JSON.stringify({
+      name,
+      location,
+    }),
+  });
+};
+
+export const getCustomerWarehouses = async (customerId) => {
+  return apiRequest(`/customers/${customerId}/warehouses`, {
+    method: "GET",
+  });
+};
+
+
+
+
+// ============================================================
+// USER — CUSTOMER ORDER REQUESTS
+// ============================================================
+
+export const createCustomerOrderRequest = async (
+  customerId,
+  {
+    vegetable_name,
+    quantity_kg,
+    warehouse_id = null,
+    delivery_location = "",
+  }
+) => {
+  return apiRequest(`/customers/${customerId}/orders`, {
+    method: "POST",
+    body: JSON.stringify({
+      vegetable_name,
+      quantity_kg,
+      warehouse_id,
+      delivery_location,
+    }),
+  });
+};
+
+export const getCustomerOrderRequests = async (customerId) => {
+  return apiRequest(`/customers/${customerId}/orders`, {
+    method: "GET",
+  });
+};
+
+// ============================================================
+// USER — CUSTOMER CORRECTION REQUESTS
+// ============================================================
+
+export const createCustomerCorrectionRequest = async (
+  customerId,
+  { proposed_details, reason }
+) => {
+  return apiRequest(
+    `/customers/${customerId}/correction-requests`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        proposed_details,
+        reason,
+      }),
+    }
+  );
+};
+
+export const getMyCustomerCorrectionRequests = async () => {
+  return apiRequest("/customers/correction-requests/mine", {
+    method: "GET",
+  });
+};
+
+// ============================================================
+// CUSTOMER PROFILE
+// ============================================================
 
 export const getMyCustomerProfile = async () => {
   return apiRequest("/customers/me", {
     method: "GET",
   });
 };
-
-// Update the logged-in user's saved customer profile.
-// Retained for compatibility with existing functionality.
 
 export const saveMyCustomerProfile = async (profile) => {
   return apiRequest("/customers/me", {
@@ -461,16 +577,155 @@ export const saveMyCustomerProfile = async (profile) => {
 };
 
 // ============================================================
-// ADMIN — CUSTOMER DIRECTORY
+// ADMIN — CUSTOMER INFORMATION
 // ============================================================
-
-// Retrieve all customer submissions and existing profiles.
-// The backend is responsible for returning newest records first.
 
 export const getAllCustomerProfiles = async () => {
   return apiRequest("/admin/customers", {
     method: "GET",
   });
+};
+
+// ============================================================
+// ADMIN — CUSTOMER STATUS AND ACTIVITY
+// ============================================================
+
+export const updateCustomerStatus = async (
+  customerId,
+  newStatus,
+  adminPassword
+) => {
+  return apiRequest(`/admin/customers/${customerId}/status`, {
+    method: "PUT",
+    body: JSON.stringify({
+      status: newStatus,
+      admin_password: adminPassword,
+    }),
+  });
+};
+
+export const getCustomerActivity = async (customerId) => {
+  return apiRequest(`/admin/customers/${customerId}/activity`, {
+    method: "GET",
+  });
+};
+
+// ============================================================
+// ADMIN — CUSTOMER ADDITIONAL LOCATIONS
+// ============================================================
+
+export const getAdminCustomerWarehouses = async (customerId) => {
+  if (
+    !Number.isInteger(Number(customerId)) ||
+    Number(customerId) <= 0
+  ) {
+    throw new Error(
+      "Additional locations are available only for customer submissions."
+    );
+  }
+
+  return apiRequest(
+    `/admin/customers/${customerId}/warehouses`,
+    { method: "GET" }
+  );
+};
+// ============================================================
+// ADMIN — CUSTOMER EXCEL DOWNLOAD
+// ============================================================
+
+export const downloadCustomerExcel = async (customerId) => {
+  if (
+    !Number.isInteger(Number(customerId)) ||
+    Number(customerId) === 0
+  ) {
+    throw new Error("Invalid customer ID.");
+  }
+
+  const token = getToken();
+
+  let response;
+
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/admin/customers/${customerId}/export`,
+      {
+        method: "GET",
+        headers: {
+          Accept:
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          ...(token
+            ? { Authorization: `Bearer ${token}` }
+            : {}),
+        },
+      }
+    );
+  } catch {
+    throw new Error(
+      "Unable to connect to the server. Make sure the backend is running."
+    );
+  }
+
+  if (!response.ok) {
+    let message = "Unable to download the customer Excel file.";
+
+    try {
+      const data = await response.json();
+      message = getErrorMessage(data?.detail ?? data);
+    } catch {
+      // Keep the default error message.
+    }
+
+    throw new Error(message);
+  }
+
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = `FreshFlow_Customer_${customerId}.xlsx`;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  window.setTimeout(() => {
+    window.URL.revokeObjectURL(url);
+  }, 1000);
+};
+
+// ============================================================
+// ADMIN — CUSTOMER CORRECTION REQUESTS
+// ============================================================
+
+export const getCustomerCorrectionRequests = async (
+  requestStatus = "pending"
+) => {
+  const query = requestStatus
+    ? `?request_status=${encodeURIComponent(requestStatus)}`
+    : "";
+
+  return apiRequest(
+    `/admin/customer-correction-requests${query}`,
+    { method: "GET" }
+  );
+};
+
+export const decideCustomerCorrectionRequest = async (
+  requestId,
+  decision,
+  admin_note = ""
+) => {
+  return apiRequest(
+    `/admin/customer-correction-requests/${requestId}/decision`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        decision,
+        admin_note,
+      }),
+    }
+  );
 };
 
 // ============================================================

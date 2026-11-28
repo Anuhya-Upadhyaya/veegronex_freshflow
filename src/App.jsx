@@ -7,11 +7,16 @@ import AdminLayout from "./components/AdminLayout";
 
 import "./App.css";
 
-// Load each page only when its route is visited.
+// ============================================================
+// LAZY-LOADED PAGES
+// ============================================================
+
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
+
 const UserPage = lazy(() => import("./pages/UserPage"));
+
 
 const AdminPage = lazy(() => import("./pages/AdminPage"));
 
@@ -31,6 +36,10 @@ const CustomerInformationPage = lazy(
   () => import("./pages/CustomerInformationPage")
 );
 
+// ============================================================
+// LOADING SCREEN
+// ============================================================
+
 function PageLoader() {
   return (
     <div className="app-loading" role="status" aria-live="polite">
@@ -41,16 +50,29 @@ function PageLoader() {
   );
 }
 
+// ============================================================
+// APPLICATION ROUTES
+// ============================================================
+
 function App() {
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
-        {/* Public pages */}
+
+        {/* ==================================================
+            PUBLIC PAGES
+        ================================================== */}
+
         <Route path="/" element={<LandingPage />} />
+
         <Route path="/login" element={<Login />} />
+
         <Route path="/register" element={<Register />} />
 
-        {/* User page */}
+        {/* ==================================================
+            EMPLOYEE PORTAL
+        ================================================== */}
+
         <Route
           path="/user"
           element={
@@ -60,7 +82,38 @@ function App() {
           }
         />
 
-        {/* Shared protected admin layout */}
+        <Route
+          path="/user/history"
+          element={
+            <ProtectedRoute allowedRole="user">
+              <UserPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/user/trends"
+          element={
+            <ProtectedRoute allowedRole="user">
+              <UserPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/user/customers"
+          element={
+            <ProtectedRoute allowedRole="user">
+              <UserPage />
+            </ProtectedRoute>
+          }
+        />
+
+
+        {/* ==================================================
+            ADMIN PORTAL
+        ================================================== */}
+
         <Route
           element={
             <ProtectedRoute allowedRole="admin">
@@ -68,42 +121,44 @@ function App() {
             </ProtectedRoute>
           }
         >
-          {/* Admin user management */}
+
           <Route
             path="/admin"
             element={<AdminPage />}
           />
 
-          {/* Vegetable management */}
           <Route
             path="/admin/vegetables"
             element={<AdminVegetablesPage />}
           />
 
-          {/* Price correction requests */}
           <Route
             path="/admin/corrections"
             element={<AdminCorrectionRequestsPage />}
           />
 
-          {/* Price analytics */}
           <Route
             path="/admin/analytics"
             element={<AdminAnalyticsPage />}
           />
 
-          {/* Customer information */}
           <Route
             path="/admin/customers"
             element={<CustomerInformationPage />}
           />
+
         </Route>
 
-        {/* Redirect unknown routes */}
+
+        {/* ==================================================
+            UNKNOWN ROUTES
+        ================================================== */}
+
         <Route
           path="*"
           element={<Navigate to="/" replace />}
         />
+
       </Routes>
     </Suspense>
   );

@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -20,19 +21,16 @@ function Login() {
 
   const navigate = useNavigate();
 
-  // ==========================================
-  // CLEAR LOGIN FORM
-  // ==========================================
-
   const clearLoginFields = () => {
     setEmail("");
     setPassword("");
     setErrorMessage("");
   };
 
-  // ==========================================
-  // HANDLE LOGIN
-  // ==========================================
+  const handleRoleChange = (selectedRole) => {
+    setRole(selectedRole);
+    clearLoginFields();
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -41,8 +39,6 @@ function Login() {
     setLoading(true);
 
     try {
-      // STEP 1: LOGIN THROUGH FASTAPI
-
       const loginData = await loginUser(
         email.trim(),
         password
@@ -54,29 +50,27 @@ function Login() {
         );
       }
 
-      // STEP 2: STORE JWT TOKEN
-
       saveToken(loginData.access_token);
-
-      // STEP 3: GET CURRENT USER FROM BACKEND
 
       const currentUser = await getCurrentUser();
 
-      // STEP 4: CLEAR PASSWORD
-
       setPassword("");
 
-      // STEP 5: REDIRECT BASED ON BACKEND ROLE
+      // Always use the role returned by the backend.
+      const actualRole = currentUser.role?.toLowerCase();
 
-      if (currentUser.role === "admin") {
-        localStorage.setItem("portal_role", "admin");
+      if (actualRole !== role) {
+        throw new Error(
+          `You selected the ${role} portal, but this account belongs to the ${actualRole} portal. Please select the correct portal.`
+        );
+      }
 
-        setEmail("");
+      localStorage.setItem("portal_role", actualRole);
+      setEmail("");
+
+      if (actualRole === "admin") {
         navigate("/admin");
-      } else if (currentUser.role === "user") {
-        localStorage.setItem("portal_role", "user");
-
-        setEmail("");
+      } else if (actualRole === "user") {
         navigate("/user");
       } else {
         throw new Error(
@@ -86,14 +80,10 @@ function Login() {
     } catch (error) {
       console.error("Login error:", error);
 
-      // REMOVE AUTH DATA IF LOGIN FAILED
-
       localStorage.removeItem("access_token");
       localStorage.removeItem("portal_role");
 
       setPassword("");
-
-      // USER-FRIENDLY ERROR MESSAGES
 
       const errorText =
         error?.message?.toLowerCase() || "";
@@ -122,6 +112,8 @@ function Login() {
       setLoading(false);
     }
   };
+
+  const registrationLink = "/register?role=user";
 
   return (
     <div className="login-page">
@@ -206,12 +198,10 @@ function Login() {
 
           <div className="login-card">
 
-            <h3>
-              Welcome back
-            </h3>
+            <h3>Welcome back</h3>
 
             <p className="login-description">
-              Sign in to access the vegetable price management portal.
+              Sign in to access your vegetable management portal.
             </p>
 
             {/* ROLE TOGGLE */}
@@ -220,13 +210,8 @@ function Login() {
 
               <button
                 type="button"
-                className={
-                  role === "user" ? "active" : ""
-                }
-                onClick={() => {
-                  setRole("user");
-                  clearLoginFields();
-                }}
+                className={role === "user" ? "active" : ""}
+                onClick={() => handleRoleChange("user")}
                 disabled={loading}
               >
                 Portal User
@@ -234,18 +219,12 @@ function Login() {
 
               <button
                 type="button"
-                className={
-                  role === "admin" ? "active" : ""
-                }
-                onClick={() => {
-                  setRole("admin");
-                  clearLoginFields();
-                }}
+                className={role === "admin" ? "active" : ""}
+                onClick={() => handleRoleChange("admin")}
                 disabled={loading}
               >
                 Admin
               </button>
-
             </div>
 
             {/* ERROR MESSAGE */}
@@ -265,8 +244,6 @@ function Login() {
               onSubmit={handleLogin}
               autoComplete="off"
             >
-
-              {/* EMAIL */}
 
               <div className="input-group">
                 <label htmlFor="login-email">
@@ -290,8 +267,6 @@ function Login() {
                 />
               </div>
 
-              {/* PASSWORD */}
-
               <div className="input-group">
                 <label htmlFor="login-password">
                   PASSWORD
@@ -309,7 +284,7 @@ function Login() {
                   }}
                   required
                   disabled={loading}
-                  autoComplete="new-password"
+                  autoComplete="current-password"
                 />
               </div>
 
@@ -347,11 +322,9 @@ function Login() {
 
             {role === "user" && (
               <div className="register-link">
-                <span>
-                  Don't have an account?
-                </span>
+                <span>Don't have an account?</span>
 
-                <Link to="/register">
+                <Link to={registrationLink}>
                   Create an account
                 </Link>
               </div>
@@ -360,13 +333,11 @@ function Login() {
             {/* LOGIN INFORMATION */}
 
             <div className="demo-box">
-              <strong>
-                PORTAL ACCESS
-              </strong>
+              <strong>PORTAL ACCESS</strong>
 
               <p>
-                Use your approved Veegronex FreshFlow account
-                credentials to access the selected portal.
+                Use your approved Veegronex FreshFlow account credentials
+                to access the selected portal.
               </p>
             </div>
 
@@ -375,9 +346,7 @@ function Login() {
           {/* SECURITY INFORMATION */}
 
           <div className="security-info">
-            <span>
-              🔒 Secure connection
-            </span>
+            <span>🔒 Secure connection</span>
 
             <span className="system-status">
               ● System operational

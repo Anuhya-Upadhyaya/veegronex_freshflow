@@ -1,394 +1,317 @@
+
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-
 import "../App.css";
-import heroImage from "../assets/hero.jpg";
+import { registerUser } from "../services/api";
 
-import {
-  loginUser,
-  saveToken,
-  getCurrentUser,
-} from "../services/api";
+const initialForm = {
+  full_name: "",
+  username: "",
+  email: "",
+  phone: "",
+  password: "",
+  confirm_password: "",
+};
 
-function Login() {
-  const [role, setRole] = useState("user");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-
+function Register() {
+  const [formData, setFormData] = useState(initialForm);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
   const navigate = useNavigate();
+  const registrationRole = "user";
 
-  // ==========================================
-  // CLEAR LOGIN FORM
-  // ==========================================
+  const updateField = (field, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
 
-  const clearLoginFields = () => {
-    setEmail("");
-    setPassword("");
     setErrorMessage("");
   };
 
-  // ==========================================
-  // HANDLE LOGIN
-  // ==========================================
+  const handleRegister = async (event) => {
+    event.preventDefault();
 
-  const handleLogin = async (e) => {
-    e.preventDefault();
+    if (loading) return;
 
     setErrorMessage("");
+    setSuccessMessage("");
+
+    const payload = {
+      full_name: formData.full_name.trim(),
+      username: formData.username.trim(),
+      email: formData.email.trim().toLowerCase(),
+      phone: formData.phone.trim(),
+      password: formData.password,
+      confirm_password: formData.confirm_password,
+      role: registrationRole,
+    };
+
+    if (
+      !payload.full_name ||
+      !payload.username ||
+      !payload.email ||
+      !payload.phone ||
+      !payload.password ||
+      !payload.confirm_password
+    ) {
+      setErrorMessage("Please fill in all required fields.");
+      return;
+    }
+
+    if (payload.full_name.length < 2) {
+      setErrorMessage("Full name must contain at least 2 characters.");
+      return;
+    }
+
+    if (payload.username.length < 3) {
+      setErrorMessage("Username must contain at least 3 characters.");
+      return;
+    }
+
+    if (payload.password.length < 8) {
+      setErrorMessage("Password must contain at least 8 characters.");
+      return;
+    }
+
+    if (payload.password !== payload.confirm_password) {
+      setErrorMessage("Passwords do not match.");
+      return;
+    }
+
     setLoading(true);
 
     try {
-      // STEP 1: LOGIN THROUGH FASTAPI
+      const response = await registerUser(payload);
 
-      const loginData = await loginUser(
-        email.trim(),
-        password
+      setSuccessMessage(
+        response?.message ||
+          "Your account has been created successfully. It is awaiting administrator approval."
       );
 
-      if (!loginData.access_token) {
-        throw new Error(
-          "Login was successful, but no access token was received."
-        );
-      }
-
-      // STEP 2: STORE JWT TOKEN
-
-      saveToken(loginData.access_token);
-
-      // STEP 3: GET CURRENT USER FROM BACKEND
-
-      const currentUser = await getCurrentUser();
-
-      // STEP 4: CLEAR PASSWORD
-
-      setPassword("");
-
-      // STEP 5: REDIRECT BASED ON BACKEND ROLE
-
-      if (currentUser.role === "admin") {
-        localStorage.setItem("portal_role", "admin");
-
-        setEmail("");
-        navigate("/admin");
-      } else if (currentUser.role === "user") {
-        localStorage.setItem("portal_role", "user");
-
-        setEmail("");
-        navigate("/user");
-      } else {
-        throw new Error(
-          "Your account has an invalid role. Please contact the administrator."
-        );
-      }
+      setFormData({ ...initialForm });
     } catch (error) {
-      console.error("Login error:", error);
+      console.error("Registration error:", error);
 
-      // REMOVE AUTH DATA IF LOGIN FAILED
-
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("portal_role");
-
-      setPassword("");
-
-      // USER-FRIENDLY ERROR MESSAGES
-
-      const errorText =
-        error?.message?.toLowerCase() || "";
-
-      if (
-        errorText.includes("incorrect email") ||
-        errorText.includes("password")
-      ) {
-        setErrorMessage(
-          "Invalid email or password, or your account is not approved."
-        );
-      } else if (
-        errorText.includes("connect") ||
-        errorText.includes("failed to fetch")
-      ) {
-        setErrorMessage(
-          "Unable to connect to the server. Please make sure the FastAPI backend is running."
-        );
-      } else {
-        setErrorMessage(
-          error?.message ||
-            "Something went wrong. Please try again."
-        );
-      }
+      setErrorMessage(
+        error?.message ||
+          "Unable to create your account. Please try again."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="login-page">
+    <div className="register-page">
+      <div className="register-card">
 
-      {/* BACK TO HOME BUTTON */}
+        <div className="register-brand">
+          <div className="register-logo">VG</div>
 
-      <button
-        type="button"
-        className="back-to-home"
-        onClick={() => navigate("/")}
-        aria-label="Back to Veegronex home page"
-      >
-        <span aria-hidden="true">←</span>
-        Back to Home
-      </button>
-
-      {/* LEFT HERO */}
-
-      <section
-        className="login-hero"
-        style={{
-          backgroundImage: `
-            linear-gradient(
-              to bottom,
-              rgba(10, 45, 25, 0.05) 0%,
-              rgba(5, 60, 32, 0.12) 30%,
-              rgba(3, 58, 32, 0.35) 55%,
-              rgba(2, 50, 28, 0.72) 78%,
-              rgba(2, 43, 25, 0.96) 100%
-            ),
-            url(${heroImage})
-          `,
-        }}
-      >
-        <div className="hero-overlay">
-          <div className="hero-content">
-
-            <span className="hero-label">
-              <span className="hero-dot"></span>
-              DIRECT FROM SOURCE
-            </span>
-
-            <h1>
-              Fresh prices,
-              <br />
-              straight from
-              <br />
-              the field.
-            </h1>
-
-            <p>
-              A smarter way to manage daily vegetable prices,
-              monitor market trends, and keep your business
-              connected to fresh produce.
-            </p>
-
-            <div className="hero-bottom-line">
-              <span></span>
-              LIVE VEGETABLE PRICE MANAGEMENT
-            </div>
-
+          <div>
+            <h1>Veegronex FreshFlow</h1>
+            <p>Vegetable Price Management Portal</p>
           </div>
         </div>
-      </section>
 
-      {/* RIGHT LOGIN SECTION */}
+        <div className="register-heading">
+        <span className="register-eyebrow">
+          JOIN FRESHFLOW
+        </span>
 
-      <section className="login-section">
-        <div className="login-container">
+        <h2>Create your account</h2>
 
-          {/* COMPANY LOGO */}
+        <p>
+          Register to access the Veegronex FreshFlow User Portal.
+        </p>
+      </div>
 
-          <div className="logo-placeholder">
-            VG
+        {errorMessage && (
+          <div className="register-error" role="alert">
+            <span>!</span>
+            <p>{errorMessage}</p>
           </div>
+        )}
 
-          <h2 className="company-name">
-            Veegronex FreshFlow
-          </h2>
+        {successMessage ? (
+          <div className="register-success" role="status">
+            <span>✓</span>
 
-          {/* LOGIN CARD */}
+            <div>
+              <strong>Registration submitted!</strong>
 
-          <div className="login-card">
-
-            <h3>
-              Welcome back
-            </h3>
-
-            <p className="login-description">
-              Sign in to access the vegetable price management portal.
-            </p>
-
-            {/* ROLE TOGGLE */}
-
-            <div className="role-toggle">
-
-              <button
-                type="button"
-                className={
-                  role === "user" ? "active" : ""
-                }
-                onClick={() => {
-                  setRole("user");
-                  clearLoginFields();
-                }}
-                disabled={loading}
-              >
-                Portal User
-              </button>
-
-              <button
-                type="button"
-                className={
-                  role === "admin" ? "active" : ""
-                }
-                onClick={() => {
-                  setRole("admin");
-                  clearLoginFields();
-                }}
-                disabled={loading}
-              >
-                Admin
-              </button>
-
-            </div>
-
-            {/* ERROR MESSAGE */}
-
-            {errorMessage && (
-              <div
-                className="login-error"
-                role="alert"
-              >
-                {errorMessage}
-              </div>
-            )}
-
-            {/* LOGIN FORM */}
-
-            <form
-              onSubmit={handleLogin}
-              autoComplete="off"
-            >
-
-              {/* EMAIL */}
-
-              <div className="input-group">
-                <label htmlFor="login-email">
-                  EMAIL
-                </label>
-
-                <input
-                  id="login-email"
-                  name="login-email"
-                  type="email"
-                  placeholder="Enter your email address"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setErrorMessage("");
-                  }}
-                  required
-                  disabled={loading}
-                  autoComplete="off"
-                  spellCheck="false"
-                />
-              </div>
-
-              {/* PASSWORD */}
-
-              <div className="input-group">
-                <label htmlFor="login-password">
-                  PASSWORD
-                </label>
-
-                <input
-                  id="login-password"
-                  name="login-password"
-                  type="password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setErrorMessage("");
-                  }}
-                  required
-                  disabled={loading}
-                  autoComplete="new-password"
-                />
-              </div>
-
-              {/* FORGOT PASSWORD */}
-
-              <div className="forgot-password">
-                <button
-                  type="button"
-                  onClick={() =>
-                    alert(
-                      "Password recovery will be implemented later."
-                    )
-                  }
-                  disabled={loading}
-                >
-                  Forgot password?
-                </button>
-              </div>
-
-              {/* LOGIN BUTTON */}
-
-              <button
-                type="submit"
-                className="login-button"
-                disabled={loading}
-              >
-                {loading
-                  ? "Signing in..."
-                  : "Sign in to Portal"}
-              </button>
-
-            </form>
-
-            {/* REGISTRATION LINK */}
-
-            {role === "user" && (
-              <div className="register-link">
-                <span>
-                  Don't have an account?
-                </span>
-
-                <Link to="/register">
-                  Create an account
-                </Link>
-              </div>
-            )}
-
-            {/* LOGIN INFORMATION */}
-
-            <div className="demo-box">
-              <strong>
-                PORTAL ACCESS
-              </strong>
+              <p>{successMessage}</p>
 
               <p>
-                Use your approved Veegronex FreshFlow account
-                credentials to access the selected portal.
+                Your account will be accessible after administrator approval.
               </p>
+
+              <button
+                type="button"
+                className="register-return-button"
+                onClick={() =>
+                  navigate(`/login?role=${registrationRole}`)
+                }
+              >
+                Return to Login
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form
+            className="register-form"
+            onSubmit={handleRegister}
+            autoComplete="on"
+          >
+            <div className="register-field">
+              <label htmlFor="full_name">Full Name *</label>
+
+              <input
+                id="full_name"
+                name="full_name"
+                type="text"
+                value={formData.full_name}
+                onChange={(e) =>
+                  updateField("full_name", e.target.value)
+                }
+                placeholder="Enter your full name"
+                autoComplete="name"
+                minLength={2}
+                required
+                disabled={loading}
+              />
             </div>
 
-          </div>
+            <div className="register-field">
+              <label htmlFor="username">Username *</label>
 
-          {/* SECURITY INFORMATION */}
+              <input
+                id="username"
+                name="username"
+                type="text"
+                value={formData.username}
+                onChange={(e) =>
+                  updateField("username", e.target.value)
+                }
+                placeholder="Choose a username"
+                autoComplete="username"
+                minLength={3}
+                required
+                disabled={loading}
+              />
+            </div>
 
-          <div className="security-info">
-            <span>
-              🔒 Secure connection
-            </span>
+            <div className="register-field">
+              <label htmlFor="email">Email Address *</label>
 
-            <span className="system-status">
-              ● System operational
-            </span>
-          </div>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                value={formData.email}
+                onChange={(e) =>
+                  updateField("email", e.target.value)
+                }
+                placeholder="Enter your email address"
+                autoComplete="email"
+                required
+                disabled={loading}
+              />
+            </div>
 
+            <div className="register-field">
+              <label htmlFor="phone">Mobile Number *</label>
+
+              <input
+                id="phone"
+                name="phone"
+                type="tel"
+                value={formData.phone}
+                onChange={(e) =>
+                  updateField("phone", e.target.value)
+                }
+                placeholder="Enter your mobile number"
+                autoComplete="tel"
+                minLength={7}
+                maxLength={20}
+                required
+                disabled={loading}
+              />
+            </div>
+
+            <div className="register-field">
+              <label htmlFor="password">Password *</label>
+
+              <input
+                id="password"
+                name="password"
+                type="password"
+                value={formData.password}
+                onChange={(e) =>
+                  updateField("password", e.target.value)
+                }
+                placeholder="Create a password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                required
+                disabled={loading}
+              />
+
+              <small>Use at least 8 characters.</small>
+            </div>
+
+            <div className="register-field">
+              <label htmlFor="confirm_password">
+                Confirm Password *
+              </label>
+
+              <input
+                id="confirm_password"
+                name="confirm_password"
+                type="password"
+                value={formData.confirm_password}
+                onChange={(e) =>
+                  updateField("confirm_password", e.target.value)
+                }
+                placeholder="Re-enter your password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                required
+                disabled={loading}
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="register-submit"
+              disabled={loading}
+            >
+              {loading ? "Creating your account..." : "Create Account"}
+            </button>
+          </form>
+        )}
+
+        <div className="register-footer">
+          <p>
+            Already have an account?{" "}
+            <Link to={`/login?role=${registrationRole}`}>
+              Sign in here
+            </Link>
+          </p>
         </div>
-      </section>
 
+        <div className="register-security">
+          <span>🔒</span> Secure account registration
+        </div>
+
+      </div>
     </div>
   );
 }
 
-export default Login;
+export default Register;

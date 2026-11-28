@@ -1,15 +1,24 @@
+
 from datetime import date
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Date, ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
+if TYPE_CHECKING:
+    from app.models.vegetable import Vegetable
+    from app.models.supplier import Supplier
+    from app.models.warehouse import Warehouse
+
 
 class Batch(Base):
     __tablename__ = "batches"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(
+        primary_key=True,
+    )
 
     batch_code: Mapped[str] = mapped_column(
         String(100),
@@ -55,13 +64,16 @@ class Batch(Base):
     )
 
     vegetable: Mapped["Vegetable"] = relationship(
-        back_populates="batches"
+        "Vegetable",
+        back_populates="batches",
     )
 
     supplier: Mapped["Supplier"] = relationship(
-        back_populates="batches"
+        "Supplier",
+        back_populates="batches",
     )
 
     warehouse: Mapped["Warehouse"] = relationship(
-        back_populates="batches"
+        "Warehouse",
+        back_populates="batches",
     )

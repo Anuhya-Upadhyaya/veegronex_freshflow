@@ -67,8 +67,9 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user_statement = select(User).where(User.id == user_id)
-    user = db.scalar(user_statement)
+    user = db.scalar(
+        select(User).where(User.id == user_id)
+    )
 
     if user is None:
         raise HTTPException(
@@ -89,10 +90,22 @@ def get_current_user(
 def get_current_admin(
     current_user: User = Depends(get_current_user),
 ) -> User:
-    if current_user.role.name != "admin":
+    if current_user.role.name.lower() != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Administrator access required",
+        )
+
+    return current_user
+
+
+def get_current_customer(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if current_user.role.name.lower() != "customer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Customer access required",
         )
 
     return current_user

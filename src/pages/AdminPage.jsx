@@ -182,6 +182,83 @@ const styles = `
     background: white;
     max-width: 280px;
   }
+    .admin-notification-wrapper {
+    position: relative;
+  }
+
+  .admin-notification-bell {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border: 1px solid #e5eae3;
+    border-radius: 12px;
+    background: white;
+    color: #244a32;
+    font-size: 21px;
+    cursor: pointer;
+  }
+
+  .admin-notification-bell:hover {
+    background: #edf5ec;
+  }
+
+  .admin-notification-badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    display: grid;
+    place-items: center;
+    border-radius: 20px;
+    background: #dc4545;
+    color: white;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .admin-notification-dropdown {
+    position: absolute;
+    top: 54px;
+    right: 0;
+    z-index: 1000;
+    width: min(380px, calc(100vw - 30px));
+    max-height: 430px;
+    overflow-y: auto;
+    border: 1px solid #e5eae3;
+    border-radius: 14px;
+    background: white;
+    box-shadow: 0 12px 35px #173d2b20;
+  }
+
+  .admin-notification-item {
+    padding: 14px 16px;
+    border-bottom: 1px solid #edf1eb;
+    cursor: pointer;
+  }
+
+  .admin-notification-item.unread {
+    background: #f0f7ef;
+  }
+
+  .admin-notification-item:hover {
+    background: #f5f8f4;
+  }
+
+  .admin-notification-item p {
+    margin: 5px 0;
+    color: #718073;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .admin-notification-empty {
+    padding: 25px 16px;
+    color: #7b857c;
+    text-align: center;
+    font-size: 13px;
+  }
 
   .admin-avatar {
     width: 39px;
@@ -784,6 +861,7 @@ function AdminPage() {
   const [entriesError, setEntriesError] = useState("");
   const [adminNotifications, setAdminNotifications] = useState([]);
   const [adminUnreadCount, setAdminUnreadCount] = useState(0);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   // Load the main admin dashboard.
   const loadDashboard = useCallback(
@@ -877,36 +955,39 @@ function AdminPage() {
     };
   }, []);
 
-  // Load admin notifications.
-  useEffect(() => {
-    let isMounted = true;
+  // Load and periodically refresh Admin notifications.
+useEffect(() => {
+  let isMounted = true;
 
-    const loadNotifications = async () => {
-      try {
-        const notices = await getNotifications();
+  const loadNotifications = async () => {
+    try {
+      const notices = await getNotifications();
 
-        if (!isMounted) return;
+      if (!isMounted) return;
 
-        const notificationList = Array.isArray(notices)
-          ? notices
-          : [];
+      const notificationList = Array.isArray(notices)
+        ? notices
+        : [];
 
-        setAdminNotifications(notificationList);
+      setAdminNotifications(notificationList);
 
-        setAdminUnreadCount(
-          notificationList.filter((item) => !item.is_read).length
-        );
-      } catch (error) {
-        console.error("Unable to load admin notifications:", error);
-      }
-    };
+      setAdminUnreadCount(
+        notificationList.filter((item) => !item.is_read).length
+      );
+    } catch (error) {
+      console.error("Unable to load admin notifications:", error);
+    }
+  };
 
-    loadNotifications();
+  loadNotifications();
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const interval = setInterval(loadNotifications, 15000);
+
+  return () => {
+    isMounted = false;
+    clearInterval(interval);
+  };
+}, []);
 
   // Mark one notification as read.
   const markAdminNoticeRead = async (id) => {
@@ -1158,21 +1239,111 @@ function AdminPage() {
               </p>
             </div>
 
-            <div className="admin-profile">
-              <div className="admin-avatar">
-                {getInitials(admin?.full_name || admin?.username)}
-              </div>
+            <div
+  style={{
+    display: "flex",
+    alignItems: "center",
+    gap: 14,
+  }}
+>
+  <div className="admin-notification-wrapper">
+    <button
+      type="button"
+      className="admin-notification-bell"
+      aria-label={`Notifications, ${adminUnreadCount} unread`}
+      aria-expanded={showNotifications}
+      onClick={() => setShowNotifications((previous) => !previous)}
+    >
+      ♧
 
-              <div>
-                <div className="admin-profile-name">
-                  {admin?.full_name || admin?.username || "Administrator"}
-                </div>
+      {adminUnreadCount > 0 && (
+        <span className="admin-notification-badge">
+          {adminUnreadCount > 99 ? "99+" : adminUnreadCount}
+        </span>
+      )}
+    </button>
 
-                <div className="admin-profile-role">
-                  {admin?.email || "Administrator account"}
-                </div>
-              </div>
+    {showNotifications && (
+      <div className="admin-notification-dropdown">
+        <div
+          style={{
+            padding: 15,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            borderBottom: "1px solid #edf1eb",
+          }}
+        >
+          <strong>Notifications</strong>
+
+          {adminUnreadCount > 0 && (
+            <button
+              type="button"
+              onClick={markAllAdminNoticesRead}
+              style={{
+                border: 0,
+                background: "transparent",
+                color: "#28573a",
+                cursor: "pointer",
+                fontSize: 11,
+                fontWeight: 700,
+              }}
+            >
+              Mark all read
+            </button>
+          )}
+        </div>
+
+        {adminNotifications.length === 0 ? (
+          <div className="admin-notification-empty">
+            No notifications yet.
+          </div>
+        ) : (
+          adminNotifications.map((notice) => (
+            <div
+              key={notice.id}
+              className={`admin-notification-item ${
+                notice.is_read ? "" : "unread"
+              }`}
+              onClick={() => {
+                if (!notice.is_read) {
+                  markAdminNoticeRead(notice.id);
+                }
+              }}
+            >
+              <strong style={{ fontSize: 13 }}>
+                {notice.title}
+              </strong>
+
+              <p>{notice.message}</p>
+
+              <small style={{ color: "#89938a", fontSize: 10 }}>
+                {formatDateTime(notice.created_at)}
+                {notice.is_read ? " · Read" : " · Unread"}
+              </small>
             </div>
+          ))
+        )}
+      </div>
+    )}
+  </div>
+
+  <div className="admin-profile">
+    <div className="admin-avatar">
+      {getInitials(admin?.full_name || admin?.username)}
+    </div>
+
+    <div>
+      <div className="admin-profile-name">
+        {admin?.full_name || admin?.username || "Administrator"}
+      </div>
+
+      <div className="admin-profile-role">
+        {admin?.email || "Administrator account"}
+      </div>
+    </div>
+  </div>
+</div>
           </header>
 
           
@@ -1662,100 +1833,6 @@ function AdminPage() {
               </section>
             </div>
           )}
-
-          {/* Admin notifications */}
-          <section
-            className="admin-panel"
-            style={{ marginTop: 20 }}
-          >
-            <div
-              className="admin-panel-header"
-              style={{
-                padding: 20,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <div>
-                <h2>
-                  Notifications ({adminUnreadCount} unread)
-                </h2>
-
-                <p>
-                  Customer profile submissions and other system updates.
-                </p>
-              </div>
-
-              {adminUnreadCount > 0 && (
-                <button
-                  type="button"
-                  className="admin-nav-button"
-                  style={{
-                    width: "auto",
-                    color: "#28573a",
-                    background: "#edf5ec",
-                  }}
-                  onClick={markAllAdminNoticesRead}
-                >
-                  Mark all read
-                </button>
-              )}
-            </div>
-
-            {adminNotifications.length === 0 ? (
-              <div className="admin-table-state">
-                No notifications yet.
-              </div>
-            ) : (
-              adminNotifications.map((notice) => (
-                <div
-                  key={notice.id}
-                  style={{
-                    padding: 14,
-                    borderTop: "1px solid #edf1eb",
-                    background: notice.is_read ? "#fff" : "#f0f7ef",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 12,
-                  }}
-                >
-                  <div>
-                    <strong>{notice.title}</strong>
-
-                    <p
-                      style={{
-                        margin: "5px 0",
-                        color: "#718073",
-                      }}
-                    >
-                      {notice.message}
-                    </p>
-
-                    <small>
-                      {formatDateTime(notice.created_at)}
-                    </small>
-                  </div>
-
-                  {!notice.is_read && (
-                    <button
-                      type="button"
-                      className="admin-nav-button"
-                      style={{
-                        width: "auto",
-                        color: "#28573a",
-                        background: "#edf5ec",
-                      }}
-                      onClick={() => markAdminNoticeRead(notice.id)}
-                    >
-                      Mark read
-                    </button>
-                  )}
-                </div>
-              ))
-            )}
-          </section>
-
           <footer className="admin-footer">
             <span>Veegronex FreshFlow · Administration</span>
             <span>Account information supplied by the API</span>

@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 
 import {
   createPriceEntry,
@@ -11,6 +11,13 @@ import {
   getMyPriceEntries,
   getMyPriceTrends,
   createCustomerSubmission,
+  getMyCustomerSubmissions,
+  createCustomerCorrectionRequest,
+  getMyCustomerCorrectionRequests,
+  createCustomerWarehouse,
+  createCustomerOrderRequest,
+  getCustomerOrderRequests,
+  getCustomerWarehouses,
   logout,
 } from "../services/api";
 
@@ -32,16 +39,34 @@ const formatDate = (value) =>
   value
     ? new Date(`${String(value).slice(0, 10)}T00:00:00`).toLocaleDateString(
         "en-IN",
-        {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }
+        { day: "2-digit", month: "short", year: "numeric" }
       )
     : "—";
 
+const readableCustomerLocation = (record) =>
+  [
+    record.locality,
+    record.city,
+    record.state,
+    record.country,
+  ]
+    .filter((part) => part && part !== "Not provided")
+    .join(", ") || "—";
+
+const getPrimaryCustomerLocation = (record) =>
+  [
+    record.street_address,
+    record.locality,
+    record.city,
+    record.state,
+    record.country,
+    record.postal_code,
+  ]
+    .filter((part) => part && part !== "Not provided" && part !== "—")
+    .join(", ");
+
 // ============================================================
-// EMPTY CUSTOMER FORM
+// EMPTY FORMS
 // ============================================================
 
 const emptyCustomerProfile = {
@@ -57,6 +82,17 @@ const emptyCustomerProfile = {
   latitude: "",
   longitude: "",
 };
+
+const emptyWarehouseForm = {
+  name: "",
+  location: "",
+};
+
+const createEmptyLocation = () => ({
+  name: "",
+  location: "",
+  localId: `${Date.now()}-${Math.random()}`,
+});
 
 // ============================================================
 // PAGE STYLING
@@ -119,8 +155,50 @@ const css = `
     cursor: pointer;
   }
 
-  .entry-logout:disabled { opacity: .6; cursor: not-allowed; }
+  .entry-navigation {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 28px;
+    padding: 8px;
+    background: #fff;
+    border: 1px solid #e3eae0;
+    border-radius: 14px;
+  }
 
+  .entry-navigation a {
+    flex: 1;
+    min-width: 130px;
+    padding: 12px 15px;
+    text-align: center;
+    text-decoration: none;
+    color: #647568;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 9px;
+    transition: .2s ease;
+  }
+
+  .entry-navigation a:hover {
+    background: #f0f5ef;
+    color: #1e5b38;
+  }
+
+  .entry-navigation a.active {
+    background: #1e5b38;
+    color: #fff;
+  }
+
+  @media (max-width: 600px) {
+    .entry-navigation {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .entry-navigation a { min-width: 0; }
+  }
+
+  .entry-logout:disabled { opacity: .6; cursor: not-allowed; }
   .entry-heading { margin-bottom: 22px; }
 
   .entry-eyebrow {
@@ -144,12 +222,18 @@ const css = `
     line-height: 1.6;
   }
 
-  .entry-grid {
-    display: grid;
-    grid-template-columns: minmax(300px, .85fr) minmax(0, 1.15fr);
-    gap: 20px;
-    align-items: start;
+  .entry-grid { display: block; width: 100%; }
+
+  .entry-grid > .entry-card {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
   }
+
+  .entry-grid-entry > .entry-card { max-width: 700px; }
+
+  .entry-grid-history > .entry-card,
+  .entry-grid-customers > .entry-card { max-width: 1120px; }
 
   .entry-card {
     background: #fff;
@@ -264,37 +348,30 @@ const css = `
   .entry-message.error { background: #fff0ee; color: #a0372b; }
 
   .entry-list-wrap {
-    max-height: 360px;
-    overflow-y: auto;
-    overflow-x: auto;
+    width: 100%;
+    max-height: 520px;
+    overflow: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: #9bb5a0 #f3f6f1;
   }
 
-  .entry-list-wrap::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
+  .entry-list-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
   .entry-list-wrap::-webkit-scrollbar-track {
     background: #f3f6f1;
     border-radius: 8px;
   }
-
   .entry-list-wrap::-webkit-scrollbar-thumb {
     background: #9bb5a0;
     border-radius: 8px;
   }
-
-  .entry-list-wrap::-webkit-scrollbar-thumb:hover {
-    background: #64856b;
-  }
+  .entry-list-wrap::-webkit-scrollbar-thumb:hover { background: #64856b; }
 
   .entry-table {
     width: 100%;
+    min-width: 0 !important;
+    table-layout: fixed;
     border-collapse: collapse;
-    min-width: 480px;
   }
 
   .entry-table thead th {
@@ -306,17 +383,20 @@ const css = `
 
   .entry-table th {
     text-align: left;
-    padding: 13px 16px;
+    padding: 14px 10px;
     color: #829082;
     font-size: 10px;
-    letter-spacing: .8px;
+    letter-spacing: .6px;
+    overflow-wrap: anywhere;
   }
 
   .entry-table td {
-    padding: 15px 16px;
+    padding: 15px 10px;
     border-top: 1px solid #edf1eb;
-    font-size: 13px;
-    white-space: nowrap;
+    font-size: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
   }
 
   .entry-table .entry-veg { font-weight: 800; }
@@ -332,14 +412,14 @@ const css = `
     font-weight: 800;
   }
 
-  .entry-original-time { color: #536a57; white-space: nowrap; }
+  .entry-original-time { color: #536a57; white-space: normal; }
 
   .entry-updated-time {
     display: block;
     color: #216337;
     font-size: 11px;
     margin-top: 5px;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .entry-empty {
@@ -388,10 +468,208 @@ const css = `
     line-height: 1.5;
   }
 
+  .customer-correction-button {
+    border: 1px solid #d7e1d4;
+    background: #fff;
+    color: #31563c;
+    border-radius: 9px;
+    padding: 9px 12px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .customer-correction-button:hover { background: #f0f5ef; }
+  .customer-correction-button:disabled { opacity: .5; cursor: not-allowed; }
+
+  .customer-status {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: #f3f0e8;
+    color: #8a5a00;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: capitalize;
+  }
+
+  .customer-status.approved { background: #eaf7ed; color: #216337; }
+  .customer-status.rejected { background: #fff0ee; color: #a0372b; }
+
+  .customer-correction-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  /* ORDER REQUEST FORM — CONSISTENT LABEL AND INPUT ALIGNMENT */
+  .order-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 24px;
+    width: 100%;
+    align-items: start;
+  }
+
+  .order-form-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    min-width: 0;
+    width: 100%;
+    color: #425747;
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  .order-form-field > span {
+    display: block;
+    line-height: 1.45;
+  }
+
+  .order-form-field input,
+  .order-form-field select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 11px 13px;
+    border: 1px solid #dce5d9;
+    border-radius: 10px;
+    background: #fbfcfa;
+    color: #20382a;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 400;
+  }
+
+  .order-form-field input:focus,
+  .order-form-field select:focus {
+    outline: none;
+    border-color: #57966a;
+    box-shadow: 0 0 0 3px #57966a1a;
+  }
+
+  .order-form-submit { width: 100%; }
+
+  .order-history-heading {
+    margin: 24px 0 14px;
+    color: #20382a;
+    font-size: 17px;
+  }
+
+  /* ADDITIONAL LOCATIONS IN THE NEW CUSTOMER FORM */
+
+  .customer-locations-section {
+    display: grid;
+    gap: 13px;
+    padding: 17px;
+    border: 1px solid #dce8d9;
+    border-radius: 13px;
+    background: #f8faf7;
+  }
+
+  .customer-locations-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .customer-locations-heading h3 {
+    margin: 0;
+    color: #285b39;
+    font-size: 14px;
+  }
+
+  .customer-locations-heading p {
+    margin: 5px 0 0;
+    color: #718073;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .customer-add-location {
+    border: 1px solid #cbdcc9;
+    background: #edf6eb;
+    color: #245b36;
+    border-radius: 9px;
+    padding: 9px 12px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .customer-add-location:hover { background: #e1efdf; }
+
+  .customer-location-card {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid #e0e9dd;
+    border-radius: 11px;
+    background: #fff;
+  }
+
+  .customer-location-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .customer-location-card-header strong {
+    color: #31563c;
+    font-size: 13px;
+  }
+
+  .customer-remove-location {
+    border: 1px solid #efd4d0;
+    border-radius: 8px;
+    padding: 7px 10px;
+    background: #fff7f6;
+    color: #a0372b;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .customer-remove-location:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+  }
+
+  .customer-pending-location {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid #ead9a9;
+    border-radius: 11px;
+    background: #fffaf0;
+  }
+
+  .customer-pending-location p {
+    margin: 0;
+    color: #795b18;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 650px) {
+    .customer-correction-grid,
+    .order-form-grid { grid-template-columns: minmax(0, 1fr); }
+    .order-form-grid { gap: 16px; }
+  }
+
   @media (max-width: 800px) {
     .entry-page { padding: 18px 13px; }
-    .entry-grid { grid-template-columns: 1fr; }
+    .entry-grid-entry > .entry-card,
+    .entry-grid-history > .entry-card,
+    .entry-grid-customers > .entry-card { max-width: 100%; }
     .entry-topbar { align-items: flex-start; }
+    .entry-list-wrap { overflow-x: auto; }
+    .entry-table { min-width: 760px !important; }
   }
 `;
 
@@ -502,12 +780,7 @@ function PriceTrendChart({ points }) {
 
         {coords.map((point) => (
           <g key={`${point.date}-${point.unit}`}>
-            <circle
-              cx={point.x}
-              cy={point.y}
-              r="4"
-              fill="#287346"
-            />
+            <circle cx={point.x} cy={point.y} r="4" fill="#287346" />
             <title>
               {point.date}: ₹
               {Number(point.average_price).toFixed(2)} per{" "}
@@ -548,9 +821,7 @@ function PriceTrendChart({ points }) {
         {firstDate === lastDate
           ? formatDate(firstDate)
           : `${formatDate(firstDate)} — ${formatDate(lastDate)}`}
-        {" · "}
-        Daily average price
-        {" · "}
+        {" · "}Daily average price{" · "}
         Latest {visiblePoints.length}{" "}
         {visiblePoints.length === 1 ? "date" : "dates"}
       </div>
@@ -559,15 +830,24 @@ function PriceTrendChart({ points }) {
 }
 
 // ============================================================
-// USER PAGE
+// USER PAGE — STATE AND HANDLERS
 // ============================================================
 
 function UserPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const currentPath = location.pathname;
 
-  // ----------------------------------------------------------
+  const activePage =
+    currentPath === "/user/history"
+      ? "history"
+      : currentPath === "/user/trends"
+        ? "trends"
+        : currentPath === "/user/customers"
+          ? "customers"
+          : "entry";
+
   // USER AND PRICE ENTRY STATE
-  // ----------------------------------------------------------
 
   const [user, setUser] = useState(null);
   const [entries, setEntries] = useState([]);
@@ -584,9 +864,7 @@ function UserPage() {
     notes: "",
   });
 
-  // ----------------------------------------------------------
-  // CORRECTION REQUEST STATE
-  // ----------------------------------------------------------
+  // PRICE CORRECTION REQUEST STATE
 
   const [correctionRequests, setCorrectionRequests] = useState([]);
   const [selectedCorrectionEntry, setSelectedCorrectionEntry] =
@@ -602,33 +880,75 @@ function UserPage() {
   const [correctionMessage, setCorrectionMessage] = useState("");
   const [correctionError, setCorrectionError] = useState("");
 
-  // ----------------------------------------------------------
   // PRICE TREND STATE
-  // ----------------------------------------------------------
 
   const [selectedTrendVegetable, setSelectedTrendVegetable] =
     useState("");
-
   const [trendPoints, setTrendPoints] = useState([]);
   const [loadingTrends, setLoadingTrends] = useState(false);
   const [trendError, setTrendError] = useState("");
 
-  // ----------------------------------------------------------
   // CUSTOMER SUBMISSION STATE
-  // ----------------------------------------------------------
 
   const [customerProfile, setCustomerProfile] = useState(
     emptyCustomerProfile
   );
-
+  const [additionalLocations, setAdditionalLocations] = useState([]);
   const [customerSaving, setCustomerSaving] = useState(false);
   const [customerMessage, setCustomerMessage] = useState("");
   const [customerError, setCustomerError] = useState("");
   const [locationMessage, setLocationMessage] = useState("");
 
-  // ----------------------------------------------------------
+  const [customerSubmissions, setCustomerSubmissions] = useState([]);
+  const [customerCorrectionRequests, setCustomerCorrectionRequests] =
+    useState([]);
+  const [loadingCustomerRecords, setLoadingCustomerRecords] =
+    useState(false);
+
+  // APPEND-ONLY CUSTOMER ORDER REQUESTS
+  const [activeOrderCustomerId, setActiveOrderCustomerId] = useState(null);
+  const [orderForms, setOrderForms] = useState({});
+  const [orderHistories, setOrderHistories] = useState({});
+  const [orderWarehouses, setOrderWarehouses] = useState({});
+  const [orderSavingId, setOrderSavingId] = useState(null);
+  const [orderMessages, setOrderMessages] = useState({});
+  const [orderErrors, setOrderErrors] = useState({});
+
+  const [selectedCustomerCorrection, setSelectedCustomerCorrection] =
+    useState(null);
+
+  const [customerCorrectionForm, setCustomerCorrectionForm] = useState({
+    contact_name: "",
+    organization: "",
+    phone: "",
+    email: "",
+    country: "India",
+    state: "",
+    city: "",
+    locality: "",
+    street_address: "",
+    reason: "",
+  });
+
+  const [customerCorrectionSaving, setCustomerCorrectionSaving] =
+    useState(false);
+  const [customerCorrectionError, setCustomerCorrectionError] =
+    useState("");
+  const [customerCorrectionMessage, setCustomerCorrectionMessage] =
+    useState("");
+
+  // FAILED LOCATIONS ARE RETAINED AGAINST THE CREATED CUSTOMER ID.
+  // This avoids creating a duplicate customer when retrying locations.
+
+  const [pendingLocationCustomerId, setPendingLocationCustomerId] =
+    useState(null);
+  const [pendingLocations, setPendingLocations] = useState([]);
+  const [retryingLocations, setRetryingLocations] = useState(false);
+  const [pendingLocationMessage, setPendingLocationMessage] =
+    useState("");
+  const [pendingLocationError, setPendingLocationError] = useState("");
+
   // CUSTOMER FORM FIELD HANDLER
-  // ----------------------------------------------------------
 
   const updateCustomerField = (key, value) => {
     setCustomerProfile((current) => ({
@@ -637,9 +957,150 @@ function UserPage() {
     }));
   };
 
-  // ----------------------------------------------------------
-  // GPS LOCATION CAPTURE
-  // ----------------------------------------------------------
+  // ADD / REMOVE / UPDATE LOCATIONS IN THE NEW CUSTOMER FORM
+
+  const addAdditionalLocation = () => {
+    setAdditionalLocations((current) => [
+      ...current,
+      createEmptyLocation(),
+    ]);
+  };
+
+  const updateAdditionalLocation = (localId, key, value) => {
+    setAdditionalLocations((current) =>
+      current.map((item) =>
+        item.localId === localId
+          ? { ...item, [key]: value }
+          : item
+      )
+    );
+  };
+
+  const removeAdditionalLocation = (localId) => {
+    setAdditionalLocations((current) =>
+      current.filter((item) => item.localId !== localId)
+    );
+  };
+
+  // LOAD CUSTOMER RECORDS AND CORRECTION HISTORY
+
+  const loadCustomerRecords = useCallback(async () => {
+    setLoadingCustomerRecords(true);
+    setCustomerError("");
+
+    try {
+      const [records, requests] = await Promise.all([
+        getMyCustomerSubmissions(),
+        getMyCustomerCorrectionRequests(),
+      ]);
+
+      setCustomerSubmissions(
+        Array.isArray(records) ? records : []
+      );
+
+      setCustomerCorrectionRequests(
+        Array.isArray(requests) ? requests : []
+      );
+    } catch (err) {
+      setCustomerError(
+        err?.message || "Unable to load your customer records."
+      );
+    } finally {
+      setLoadingCustomerRecords(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activePage === "customers") {
+      loadCustomerRecords();
+    }
+  }, [activePage, loadCustomerRecords]);
+
+  // ORDER FORM HELPERS — EACH SUBMISSION CREATES A NEW REQUEST
+  const getOrderForm = (customerId) => orderForms[customerId] || { vegetable_name: "", quantity_kg: "50", warehouse_id: "", delivery_location: "" };
+
+  const updateOrderForm = (customerId, key, value) => {
+    setOrderForms((current) => ({ ...current, [customerId]: { ...getOrderForm(customerId), [key]: value } }));
+  };
+
+  const openOrderForm = async (record) => {
+    const customerId = record.id;
+    setActiveOrderCustomerId((current) => current === customerId ? null : customerId);
+    setOrderErrors((current) => ({ ...current, [customerId]: "" }));
+    if (orderHistories[customerId] === undefined) {
+      try {
+        const [history, warehouses] = await Promise.all([
+          getCustomerOrderRequests(customerId),
+          customerId > 0 ? getCustomerWarehouses(customerId).catch(() => []) : Promise.resolve([]),
+        ]);
+        setOrderHistories((current) => ({ ...current, [customerId]: Array.isArray(history) ? history : [] }));
+        setOrderWarehouses((current) => ({ ...current, [customerId]: Array.isArray(warehouses) ? warehouses : [] }));
+      } catch (err) {
+        setOrderErrors((current) => ({ ...current, [customerId]: err?.message || "Unable to load order history." }));
+      }
+    }
+  };
+
+  const submitCustomerOrder = async (event, record) => {
+    event.preventDefault();
+    const customerId = record.id;
+    const form = getOrderForm(customerId);
+    const quantity = Number(form.quantity_kg);
+    if (!form.vegetable_name.trim()) { setOrderErrors((current) => ({ ...current, [customerId]: "Enter the vegetable name." })); return; }
+    if (!Number.isFinite(quantity) || quantity < 50) { setOrderErrors((current) => ({ ...current, [customerId]: "The minimum order quantity is 50 kg." })); return; }
+    const isNewLocation = form.warehouse_id === "__new__";
+    const warehouse = (orderWarehouses[customerId] || []).find(
+      (item) => String(item.id) === String(form.warehouse_id)
+    );
+    const primaryLocation = getPrimaryCustomerLocation(record);
+    const isPrimaryLocation = form.warehouse_id === "primary";
+
+    if (!form.warehouse_id) {
+      setOrderErrors((current) => ({
+        ...current,
+        [customerId]: "Choose an existing location or select Add a new location.",
+      }));
+      return;
+    }
+
+    if (isNewLocation && !form.delivery_location.trim()) {
+      setOrderErrors((current) => ({
+        ...current,
+        [customerId]: "Enter the new delivery location.",
+      }));
+      return;
+    }
+
+    if (!isNewLocation && !isPrimaryLocation && !warehouse) {
+      setOrderErrors((current) => ({
+        ...current,
+        [customerId]: "Please select a valid saved location.",
+      }));
+      return;
+    }
+
+    const deliveryLocation = isNewLocation
+      ? form.delivery_location.trim()
+      : isPrimaryLocation
+        ? primaryLocation
+        : `${warehouse.name} — ${warehouse.location}`;
+    setOrderSavingId(customerId);
+    setOrderErrors((current) => ({ ...current, [customerId]: "" }));
+    setOrderMessages((current) => ({ ...current, [customerId]: "" }));
+    try {
+      const saved = await createCustomerOrderRequest(customerId, {
+        vegetable_name: form.vegetable_name.trim(), quantity_kg: quantity,
+        warehouse_id: warehouse ? Number(warehouse.id) : null, delivery_location: deliveryLocation,
+      });
+      setOrderHistories((current) => ({ ...current, [customerId]: [saved, ...(current[customerId] || [])] }));
+      setOrderForms((current) => ({ ...current, [customerId]: { vegetable_name: "", quantity_kg: "50", warehouse_id: "", delivery_location: "" } }));
+      setOrderMessages((current) => ({ ...current, [customerId]: "Order request submitted. A new request has been added to the history." }));
+    } catch (err) {
+      setOrderErrors((current) => ({ ...current, [customerId]: err?.message || "Unable to submit the order request." }));
+    } finally { setOrderSavingId(null); }
+  };
+
+  // GPS LOCATION CAPTURE FOR NEW CUSTOMER
 
   const captureCustomerLocation = () => {
     setLocationMessage("Detecting your current location...");
@@ -724,56 +1185,280 @@ function UserPage() {
     );
   };
 
-  // ----------------------------------------------------------
-  // CREATE A NEW CUSTOMER SUBMISSION
-  // ----------------------------------------------------------
+  // OPEN CUSTOMER CORRECTION FORM
+
+  const openCustomerCorrection = (record) => {
+    setSelectedCustomerCorrection(record);
+
+    setCustomerCorrectionForm({
+      contact_name: record.contact_name || "",
+      organization: record.organization || "",
+      phone: record.phone || "",
+      email: record.email || "",
+      country: record.country || "India",
+      state:
+        record.state === "Not provided" ? "" : record.state || "",
+      city: record.city || "",
+      locality:
+        record.locality === "Not provided"
+          ? ""
+          : record.locality || "",
+      street_address:
+        record.street_address === "Not provided"
+          ? ""
+          : record.street_address || "",
+      reason: "",
+    });
+
+    setCustomerCorrectionError("");
+    setCustomerCorrectionMessage("");
+  };
+
+  // SUBMIT CUSTOMER CORRECTION REQUEST
+
+  const submitCustomerCorrection = async (event) => {
+    event.preventDefault();
+
+    if (!selectedCustomerCorrection) return;
+
+    if (customerCorrectionForm.reason.trim().length < 5) {
+      setCustomerCorrectionError(
+        "Please explain the reason in at least 5 characters."
+      );
+      return;
+    }
+
+    setCustomerCorrectionSaving(true);
+    setCustomerCorrectionError("");
+    setCustomerCorrectionMessage("");
+
+    try {
+      const proposed_details = {
+        contact_name: customerCorrectionForm.contact_name.trim(),
+        organization: customerCorrectionForm.organization.trim(),
+        phone: customerCorrectionForm.phone.trim(),
+        email: customerCorrectionForm.email.trim() || null,
+        country: customerCorrectionForm.country.trim() || "India",
+        state: customerCorrectionForm.state.trim() || null,
+        city: customerCorrectionForm.city.trim(),
+        locality: customerCorrectionForm.locality.trim() || null,
+        street_address:
+          customerCorrectionForm.street_address.trim() || null,
+        customer_type:
+          selectedCustomerCorrection.customer_type || "Retailer",
+        designation:
+          selectedCustomerCorrection.designation || null,
+        postal_code:
+          selectedCustomerCorrection.postal_code || null,
+        latitude: selectedCustomerCorrection.latitude ?? null,
+        longitude: selectedCustomerCorrection.longitude ?? null,
+        vegetables_required:
+          selectedCustomerCorrection.vegetables || null,
+        expected_quantity:
+          selectedCustomerCorrection.expected_quantity || null,
+        purchase_frequency:
+          selectedCustomerCorrection.purchasing_frequency || null,
+        delivery_instructions:
+          selectedCustomerCorrection.delivery_instructions || null,
+        additional_requirements:
+          selectedCustomerCorrection.additional_notes || null,
+      };
+
+      await createCustomerCorrectionRequest(
+        selectedCustomerCorrection.id,
+        {
+          proposed_details,
+          reason: customerCorrectionForm.reason.trim(),
+        }
+      );
+
+      setSelectedCustomerCorrection(null);
+
+      setCustomerCorrectionMessage(
+        "Customer correction request submitted. Your original record will remain unchanged until Admin review."
+      );
+
+      await loadCustomerRecords();
+    } catch (err) {
+      setCustomerCorrectionError(
+        err?.message ||
+          "Unable to submit the customer correction request."
+      );
+    } finally {
+      setCustomerCorrectionSaving(false);
+    }
+  };
+
+  // LATEST CUSTOMER CORRECTION REQUEST FOR EACH CUSTOMER
+
+  const latestCustomerCorrectionById = useMemo(() => {
+    const result = new Map();
+
+    [...customerCorrectionRequests]
+      .sort(
+        (a, b) =>
+          new Date(b.created_at) - new Date(a.created_at)
+      )
+      .forEach((request) => {
+        if (!result.has(request.customer_id)) {
+          result.set(request.customer_id, request);
+        }
+      });
+
+    return result;
+  }, [customerCorrectionRequests]);
+
+  // RETRY SAVING LOCATIONS WITHOUT CREATING ANOTHER CUSTOMER
+
+  const retryPendingLocations = async () => {
+    if (!pendingLocationCustomerId || pendingLocations.length === 0) {
+      return;
+    }
+
+    setRetryingLocations(true);
+    setPendingLocationError("");
+    setPendingLocationMessage("");
+
+    const failed = [];
+
+    for (const location of pendingLocations) {
+      try {
+        await createCustomerWarehouse(pendingLocationCustomerId, {
+          name: location.name,
+          location: location.location,
+        });
+      } catch (err) {
+        failed.push({
+          ...location,
+          error: err?.message || "Unable to save this location.",
+        });
+      }
+    }
+
+    setPendingLocations(failed);
+    setRetryingLocations(false);
+
+    if (failed.length === 0) {
+      setPendingLocationCustomerId(null);
+      setPendingLocationMessage(
+        "All additional locations have now been saved successfully."
+      );
+    } else {
+      setPendingLocationError(
+        `${failed.length} location(s) could not be saved. You can retry again.`
+      );
+    }
+  };
+
+  // CREATE CUSTOMER AND SAVE ALL ADDITIONAL LOCATIONS
 
   const submitCustomerProfile = async (event) => {
     event.preventDefault();
 
-    setCustomerSaving(true);
     setCustomerError("");
     setCustomerMessage("");
+
+    if (pendingLocationCustomerId) {
+      setCustomerError(
+        "Please finish saving the pending locations before submitting another customer."
+      );
+      return;
+    }
+
+    const locations = additionalLocations.map((item) => ({
+      name: item.name.trim(),
+      location: item.location.trim(),
+    }));
+
+    const incompleteLocation = locations.some(
+      (item) => !item.name || !item.location
+    );
+
+    if (incompleteLocation) {
+      setCustomerError(
+        "Complete both the location name and address for every additional location, or remove the empty location."
+      );
+      return;
+    }
+
+    setCustomerSaving(true);
 
     try {
       const payload = {
         contact_name: customerProfile.contact_name.trim(),
         organization: customerProfile.organization.trim(),
         phone: customerProfile.phone.trim(),
-
         email: customerProfile.email.trim() || null,
-
         country: customerProfile.country.trim() || "India",
         state: customerProfile.state.trim() || null,
         city: customerProfile.city.trim(),
         locality: customerProfile.locality.trim() || null,
-        street_address: customerProfile.street_address.trim() || null,
-
+        street_address:
+          customerProfile.street_address.trim() || null,
         latitude:
           customerProfile.latitude === ""
             ? null
             : Number(customerProfile.latitude),
-
         longitude:
           customerProfile.longitude === ""
             ? null
             : Number(customerProfile.longitude),
       };
 
-      // POST /customers creates a NEW record.
-      // It does not overwrite an existing submission.
-      await createCustomerSubmission(payload);
+      const createdCustomer = await createCustomerSubmission(payload);
 
-      // Clear the form only after the server confirms success.
+      if (!createdCustomer?.id) {
+        throw new Error(
+          "The customer was submitted, but the server did not return its ID. Please refresh your customer records before trying again."
+        );
+      }
+
+      // Customer creation succeeded. Do not create it again if a
+      // location request fails; retain failed locations for retry.
+
       setCustomerProfile({ ...emptyCustomerProfile });
-
+      setAdditionalLocations([]);
       setLocationMessage("");
 
-      setCustomerMessage(
-        "Customer information submitted successfully! You can submit another customer record whenever needed."
-      );
+      if (locations.length > 0) {
+        setPendingLocationCustomerId(createdCustomer.id);
+
+        const failed = [];
+
+        for (const item of locations) {
+          try {
+            await createCustomerWarehouse(createdCustomer.id, item);
+          } catch (err) {
+            failed.push({
+              ...item,
+              error: err?.message || "Unable to save this location.",
+            });
+          }
+        }
+
+        setPendingLocations(failed);
+
+        if (failed.length > 0) {
+          setCustomerMessage(
+            `Customer details saved successfully. ${locations.length - failed.length} of ${locations.length} additional location(s) saved.`
+          );
+          setPendingLocationError(
+            `${failed.length} location(s) could not be saved. Use the retry button below; this will not create another customer.`
+          );
+        } else {
+          setPendingLocationCustomerId(null);
+          setCustomerMessage(
+            `Customer details and all ${locations.length} additional location(s) saved successfully.`
+          );
+        }
+      } else {
+        setCustomerMessage(
+          "Customer information submitted successfully!"
+        );
+      }
+
+      await loadCustomerRecords();
     } catch (err) {
-      // Preserve entered information if submission fails.
       setCustomerError(
         err?.message ||
           "Unable to submit customer information. Please try again."
@@ -783,9 +1468,7 @@ function UserPage() {
     }
   };
 
-  // ----------------------------------------------------------
   // LOAD USER, PRICE HISTORY, VEGETABLES AND CORRECTIONS
-  // ----------------------------------------------------------
 
   const loadEntries = useCallback(async () => {
     setLoadingEntries(true);
@@ -828,7 +1511,9 @@ function UserPage() {
             ? current.vegetable
             : available[0]?.name || "",
         unit:
-          available.find((item) => item.name === current.vegetable)?.unit ||
+          available.find(
+            (item) => item.name === current.vegetable
+          )?.unit ||
           available[0]?.unit ||
           "kg",
       }));
@@ -851,21 +1536,18 @@ function UserPage() {
     loadEntries();
   }, [loadEntries]);
 
-  // ----------------------------------------------------------
   // SORT PRICE ENTRIES
-  // ----------------------------------------------------------
 
   const sortedEntries = useMemo(
     () =>
       [...entries].sort(
-        (a, b) => new Date(b.created_at) - new Date(a.created_at)
+        (a, b) =>
+          new Date(b.created_at) - new Date(a.created_at)
       ),
     [entries]
   );
 
-  // ----------------------------------------------------------
   // PRICE ENTRY FIELD HANDLER
-  // ----------------------------------------------------------
 
   const updateField = (key, value) =>
     setForm((current) => {
@@ -874,16 +1556,15 @@ function UserPage() {
           ...current,
           vegetable: value,
           unit:
-            vegetables.find((item) => item.name === value)?.unit || "kg",
+            vegetables.find((item) => item.name === value)?.unit ||
+            "kg",
         };
       }
 
       return { ...current, [key]: value };
     });
 
-  // ----------------------------------------------------------
   // LOAD PRICE TRENDS
-  // ----------------------------------------------------------
 
   useEffect(() => {
     if (!selectedTrendVegetable) {
@@ -900,7 +1581,9 @@ function UserPage() {
       setTrendError("");
 
       try {
-        const result = await getMyPriceTrends(selectedTrendVegetable);
+        const result = await getMyPriceTrends(
+          selectedTrendVegetable
+        );
 
         if (!Array.isArray(result)) {
           throw new Error("Unexpected price-trend response.");
@@ -934,9 +1617,7 @@ function UserPage() {
     };
   }, [selectedTrendVegetable, entries]);
 
-  // ----------------------------------------------------------
   // SUBMIT VEGETABLE PRICE ENTRY
-  // ----------------------------------------------------------
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -1010,9 +1691,7 @@ function UserPage() {
     }
   };
 
-  // ----------------------------------------------------------
   // OPEN PRICE CORRECTION FORM
-  // ----------------------------------------------------------
 
   const openCorrectionForm = (entry) => {
     setSelectedCorrectionEntry(entry);
@@ -1027,9 +1706,7 @@ function UserPage() {
     setCorrectionMessage("");
   };
 
-  // ----------------------------------------------------------
   // SUBMIT PRICE CORRECTION REQUEST
-  // ----------------------------------------------------------
 
   const submitCorrectionRequest = async (event) => {
     event.preventDefault();
@@ -1060,7 +1737,8 @@ function UserPage() {
         selectedCorrectionEntry.id,
         {
           proposed_price: proposedPrice.toFixed(2),
-          proposed_notes: correctionForm.proposed_notes.trim() || null,
+          proposed_notes:
+            correctionForm.proposed_notes.trim() || null,
           reason: correctionForm.reason.trim(),
         }
       );
@@ -1084,9 +1762,7 @@ function UserPage() {
     }
   };
 
-  // ----------------------------------------------------------
-  // FIND LATEST CORRECTION REQUEST FOR EACH ENTRY
-  // ----------------------------------------------------------
+  // LATEST CORRECTION REQUEST FOR EACH PRICE ENTRY
 
   const latestCorrectionByEntry = useMemo(() => {
     const result = new Map();
@@ -1105,18 +1781,14 @@ function UserPage() {
     return result;
   }, [correctionRequests]);
 
-  // ----------------------------------------------------------
   // LOGOUT
-  // ----------------------------------------------------------
 
   const handleLogout = () => {
     logout();
     navigate("/login", { replace: true });
   };
 
-  // ----------------------------------------------------------
   // READABLE CUSTOMER LOCATION
-  // ----------------------------------------------------------
 
   const readableLocation =
     customerProfile.street_address ||
@@ -1139,18 +1811,13 @@ function UserPage() {
 
       <main className="entry-page">
         <div className="entry-shell">
-
-          {/* HEADER */}
-
           <header className="entry-topbar">
             <div className="entry-brand">
               <div className="entry-logo">VG</div>
-
               <div>
                 <div className="entry-brand-name">
                   VEEGRONEX GLOBAL TRADE
                 </div>
-
                 <div className="entry-brand-sub">
                   FreshFlow · Price Entry Portal
                 </div>
@@ -1166,7 +1833,12 @@ function UserPage() {
             </button>
           </header>
 
-          {/* PAGE HEADING */}
+          <nav className="entry-navigation" aria-label="User pages">
+            <NavLink to="/user" end>Price Entry</NavLink>
+            <NavLink to="/user/history">Price History</NavLink>
+            <NavLink to="/user/trends">Price Trend</NavLink>
+            <NavLink to="/user/customers">Customer Information</NavLink>
+          </nav>
 
           <section className="entry-heading">
             <div className="entry-eyebrow">
@@ -1175,49 +1847,428 @@ function UserPage() {
                 : "User workspace"}
             </div>
 
-            <h1>Daily Vegetable Price Entry</h1>
+            <h1>
+              {activePage === "entry" && "Daily Vegetable Price Entry"}
+              {activePage === "history" && "Price History"}
+              {activePage === "trends" && "Vegetable Price Trends"}
+              {activePage === "customers" && "Customer Information"}
+            </h1>
 
             <p>
-              Record one vegetable price at a time. Your entries are saved
-              to your account and can be reviewed by the administrator.
+              {activePage === "entry" &&
+                "Record and submit daily vegetable prices."}
+              {activePage === "history" &&
+                "Review your previous price entries and correction requests."}
+              {activePage === "trends" &&
+                "Track changes in vegetable prices over time."}
+              {activePage === "customers" &&
+                "Enter and manage customer contact and location information."}
             </p>
           </section>
 
-          <div className="entry-grid">
+          <div className={`entry-grid entry-grid-${activePage}`}>
+            {activePage === "entry" && (
+              <section className="entry-card">
+                <div className="entry-card-head">
+                  <h2>Add a price entry</h2>
+                  <p>
+                    Complete the fields below and save your daily price.
+                  </p>
+                </div>
 
-            {/* PRICE ENTRY FORM */}
+                <form className="entry-form" onSubmit={handleSubmit}>
+                  {error && (
+                    <div className="entry-message error" role="alert">
+                      {error}
+                    </div>
+                  )}
 
-            <section className="entry-card">
+                  {success && (
+                    <div className="entry-message success" role="status">
+                      {success}
+                    </div>
+                  )}
+
+                  <div className="entry-field">
+                    <label htmlFor="vegetable">Vegetable</label>
+                    <select
+                      id="vegetable"
+                      value={form.vegetable}
+                      onChange={(event) =>
+                        updateField("vegetable", event.target.value)
+                      }
+                      required
+                      disabled={vegetables.length === 0}
+                    >
+                      {vegetables.map((item) => (
+                        <option key={item.id} value={item.name}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    {vegetables.length === 0 && (
+                      <small>
+                        No active vegetables. Ask an administrator to add or
+                        enable one.
+                      </small>
+                    )}
+                  </div>
+
+                  <div className="entry-field">
+                    <label htmlFor="price">Price (₹ per unit)</label>
+                    <input
+                      id="price"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={form.price}
+                      onChange={(event) =>
+                        updateField("price", event.target.value)
+                      }
+                      placeholder="e.g. 34.00"
+                      required
+                    />
+                  </div>
+
+                  <div className="entry-field">
+                    <label>Price unit</label>
+                    <div className="entry-units">
+                      <label className="entry-unit">
+                        <input
+                          type="radio"
+                          name="unit"
+                          value="kg"
+                          checked={form.unit === "kg"}
+                          readOnly
+                          disabled
+                        />
+                        Per kg
+                      </label>
+
+                      <label className="entry-unit">
+                        <input
+                          type="radio"
+                          name="unit"
+                          value="piece"
+                          checked={form.unit === "piece"}
+                          readOnly
+                          disabled
+                        />
+                        Per piece
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="entry-field">
+                    <label htmlFor="notes">Notes (optional)</label>
+                    <textarea
+                      id="notes"
+                      rows="3"
+                      maxLength="2000"
+                      value={form.notes}
+                      onChange={(event) =>
+                        updateField("notes", event.target.value)
+                      }
+                      placeholder="Optional observations about this price"
+                    />
+                  </div>
+
+                  <button
+                    className="entry-submit"
+                    type="submit"
+                    disabled={saving}
+                  >
+                    {saving ? "Saving entry…" : "Save price entry →"}
+                  </button>
+                </form>
+
+                <div className="entry-footnote">
+                  Entries are associated with your signed-in account
+                  automatically. Do not enter another user's prices.
+                </div>
+              </section>
+            )}
+
+            {activePage === "history" && (
+              <section className="entry-card">
+                <div className="entry-card-head">
+                  <h2>
+                    Your previous entries{" "}
+                    <span className="entry-count">{entries.length}</span>
+                  </h2>
+                  <p>Your saved prices, newest submissions first.</p>
+                </div>
+
+                {loadingEntries ? (
+                  <div className="entry-empty">Loading your entries…</div>
+                ) : sortedEntries.length === 0 ? (
+                  <div className="entry-empty">
+                    No price entries yet.
+                    <br />
+                    Submit your first vegetable price using the form.
+                  </div>
+                ) : (
+                  <div className="entry-list-wrap">
+                    <table className="entry-table" style={{ minWidth: 760 }}>
+                      <thead>
+                        <tr>
+                          <th>VEGETABLE</th>
+                          <th>PRICE</th>
+                          <th>SUBMITTED AT</th>
+                          <th>ENTRY STATUS</th>
+                          <th>NOTES</th>
+                          <th>CORRECTION</th>
+                          <th>ORDER REQUEST</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {sortedEntries.map((entry) => {
+                          const request = latestCorrectionByEntry.get(entry.id);
+
+                          return (
+                            <tr key={entry.id}>
+                              <td className="entry-veg">
+                                {entry.vegetable}
+                              </td>
+                              <td className="entry-price">
+                                {money(entry.price)} / {entry.unit}
+                              </td>
+                              <td>
+                                <span className="entry-original-time">
+                                  {formatTimestamp(entry.created_at)}
+                                </span>
+                                {entry.is_updated && entry.last_updated_at && (
+                                  <span className="entry-updated-time">
+                                    Updated: {formatTimestamp(entry.last_updated_at)}
+                                  </span>
+                                )}
+                              </td>
+                              <td>
+                                {entry.is_updated ? (
+                                  <span className="entry-updated-badge">
+                                    Updated
+                                  </span>
+                                ) : (
+                                  <span style={{ color: "#78877a" }}>
+                                    Original entry
+                                  </span>
+                                )}
+                              </td>
+                              <td>{entry.notes || "—"}</td>
+                              <td>
+                                {request?.status === "pending" ? (
+                                  <span style={{ color: "#9a6500", fontWeight: 800 }}>
+                                    Pending review
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="entry-logout"
+                                    onClick={() => openCorrectionForm(entry)}
+                                  >
+                                    {request ? "Request again" : "Request correction"}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+
+          {activePage === "history" && (
+            <>
+              {correctionMessage && (
+                <div
+                  className="entry-message success"
+                  role="status"
+                  style={{ marginTop: 16 }}
+                >
+                  {correctionMessage}
+                </div>
+              )}
+
+              {correctionError && (
+                <div
+                  className="entry-message error"
+                  role="alert"
+                  style={{ marginTop: 16 }}
+                >
+                  {correctionError}
+                </div>
+              )}
+
+              {selectedCorrectionEntry && (
+                <section className="entry-card" style={{ marginTop: 20 }}>
+                  <div className="entry-card-head">
+                    <h2>Request a price correction</h2>
+                    <p>
+                      Submit the corrected price and explain why the original
+                      entry needs to be changed.
+                    </p>
+                  </div>
+
+                  <form
+                    className="entry-form"
+                    onSubmit={submitCorrectionRequest}
+                  >
+                    <div className="entry-field">
+                      <label>Vegetable</label>
+                      <input value={selectedCorrectionEntry.vegetable} readOnly />
+                    </div>
+
+                    <div className="entry-field">
+                      <label>Original price</label>
+                      <input
+                        value={`${money(selectedCorrectionEntry.price)} / ${selectedCorrectionEntry.unit}`}
+                        readOnly
+                      />
+                    </div>
+
+                    <div className="entry-field">
+                      <label htmlFor="proposed-price">Proposed price (₹)</label>
+                      <input
+                        id="proposed-price"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        required
+                        value={correctionForm.proposed_price}
+                        onChange={(event) =>
+                          setCorrectionForm((current) => ({
+                            ...current,
+                            proposed_price: event.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+
+                    <div className="entry-field">
+                      <label htmlFor="proposed-notes">
+                        Proposed notes (optional)
+                      </label>
+                      <textarea
+                        id="proposed-notes"
+                        rows="2"
+                        value={correctionForm.proposed_notes}
+                        onChange={(event) =>
+                          setCorrectionForm((current) => ({
+                            ...current,
+                            proposed_notes: event.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+
+                    <div className="entry-field">
+                      <label htmlFor="correction-reason">
+                        Reason for correction
+                      </label>
+                      <textarea
+                        id="correction-reason"
+                        rows="3"
+                        required
+                        minLength="5"
+                        value={correctionForm.reason}
+                        onChange={(event) =>
+                          setCorrectionForm((current) => ({
+                            ...current,
+                            reason: event.target.value,
+                          }))
+                        }
+                        placeholder="Explain why this price needs correction"
+                      />
+                    </div>
+
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                      <button
+                        className="entry-submit"
+                        type="submit"
+                        disabled={savingCorrection}
+                      >
+                        {savingCorrection
+                          ? "Submitting request…"
+                          : "Submit correction request"}
+                      </button>
+                      <button
+                        className="entry-logout"
+                        type="button"
+                        onClick={() => setSelectedCorrectionEntry(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                </section>
+              )}
+
+              {correctionRequests.length > 0 && (
+                <section className="entry-card" style={{ marginTop: 20 }}>
+                  <div className="entry-card-head">
+                    <h2>Correction request history</h2>
+                    <p>
+                      Review status and administrator feedback for your
+                      requests.
+                    </p>
+                  </div>
+
+                  <div className="entry-list-wrap">
+                    <table className="entry-table" style={{ minWidth: 650 }}>
+                      <thead>
+                        <tr>
+                          <th>VEGETABLE</th>
+                          <th>ORIGINAL</th>
+                          <th>PROPOSED</th>
+                          <th>STATUS</th>
+                          <th>ADMIN NOTE</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {correctionRequests.map((request) => (
+                          <tr key={request.id}>
+                            <td>{request.vegetable}</td>
+                            <td>{money(request.original_price)} / {request.unit}</td>
+                            <td>{money(request.proposed_price)} / {request.unit}</td>
+                            <td style={{ fontWeight: 800, textTransform: "capitalize" }}>
+                              {request.status}
+                            </td>
+                            <td>{request.admin_note || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+
+          {activePage === "trends" && (
+            <section className="entry-card" style={{ marginTop: 20 }}>
               <div className="entry-card-head">
-                <h2>Add a price entry</h2>
+                <h2>Vegetable Price Trends</h2>
                 <p>
-                  Complete the fields below and save your daily price.
+                  Daily average prices from your own valid entries.
+                  Multiple entries for the same date are averaged.
                 </p>
               </div>
 
-              <form className="entry-form" onSubmit={handleSubmit}>
-                {error && (
-                  <div className="entry-message error" role="alert">
-                    {error}
-                  </div>
-                )}
-
-                {success && (
-                  <div className="entry-message success" role="status">
-                    {success}
-                  </div>
-                )}
-
+              <div className="entry-form">
                 <div className="entry-field">
-                  <label htmlFor="vegetable">Vegetable</label>
-
+                  <label htmlFor="trend-vegetable">Select vegetable</label>
                   <select
-                    id="vegetable"
-                    value={form.vegetable}
+                    id="trend-vegetable"
+                    value={selectedTrendVegetable}
                     onChange={(event) =>
-                      updateField("vegetable", event.target.value)
+                      setSelectedTrendVegetable(event.target.value)
                     }
-                    required
                     disabled={vegetables.length === 0}
                   >
                     {vegetables.map((item) => (
@@ -1226,710 +2277,790 @@ function UserPage() {
                       </option>
                     ))}
                   </select>
+                </div>
 
-                  {vegetables.length === 0 && (
-                    <small>
-                      No active vegetables. Ask an administrator to add or
-                      enable one.
+                {trendError && (
+                  <div className="entry-message error" role="alert">
+                    {trendError}
+                  </div>
+                )}
+
+                {loadingTrends ? (
+                  <div className="entry-empty">Loading price trends…</div>
+                ) : (
+                  <PriceTrendChart points={trendPoints} />
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* CUSTOMER INFORMATION */}
+
+          {activePage === "customers" && (
+            <>
+              {/* NEW CUSTOMER FORM */}
+
+              <section className="entry-card" style={{ marginTop: 20 }}>
+                <div className="entry-card-head">
+                  <h2>Customer Details</h2>
+                  <p>
+                    Enter customer contact and location information.
+                    You can include multiple additional locations in the
+                    same submission.
+                  </p>
+                </div>
+
+                <form
+                  className="entry-form"
+                  onSubmit={submitCustomerProfile}
+                >
+                  {customerError && (
+                    <div className="entry-message error" role="alert">
+                      {customerError}
+                    </div>
+                  )}
+
+                  {customerMessage && (
+                    <div className="entry-message success" role="status">
+                      {customerMessage}
+                    </div>
+                  )}
+
+                  <div className="entry-field">
+                    <label htmlFor="customer-name">Customer name *</label>
+                    <input
+                      id="customer-name"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={150}
+                      value={customerProfile.contact_name}
+                      onChange={(event) =>
+                        updateCustomerField("contact_name", event.target.value)
+                      }
+                      placeholder="Enter full name"
+                    />
+                  </div>
+
+                  <div className="entry-field">
+                    <label htmlFor="customer-company">
+                      Company / Shop name *
+                    </label>
+                    <input
+                      id="customer-company"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={180}
+                      value={customerProfile.organization}
+                      onChange={(event) =>
+                        updateCustomerField("organization", event.target.value)
+                      }
+                      placeholder="Enter company or shop name"
+                    />
+                  </div>
+
+                  <div className="entry-field">
+                    <label htmlFor="customer-mobile">Mobile number *</label>
+                    <input
+                      id="customer-mobile"
+                      type="tel"
+                      required
+                      minLength={7}
+                      maxLength={20}
+                      value={customerProfile.phone}
+                      onChange={(event) =>
+                        updateCustomerField("phone", event.target.value)
+                      }
+                      placeholder="Enter primary mobile number"
+                    />
+                  </div>
+
+                  <div className="entry-field">
+                    <label htmlFor="customer-email">
+                      Customer email address
+                    </label>
+                    <input
+                      id="customer-email"
+                      type="email"
+                      maxLength={254}
+                      value={customerProfile.email}
+                      onChange={(event) =>
+                        updateCustomerField("email", event.target.value)
+                      }
+                      placeholder="Enter customer email address (optional)"
+                    />
+                  </div>
+
+                  <div className="entry-field">
+                    <label htmlFor="customer-country">Country *</label>
+                    <input
+                      id="customer-country"
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={customerProfile.country}
+                      onChange={(event) =>
+                        updateCustomerField("country", event.target.value)
+                      }
+                    />
+                  </div>
+
+                  <div className="entry-field">
+                    <label htmlFor="customer-state">State</label>
+                    <input
+                      id="customer-state"
+                      type="text"
+                      maxLength={100}
+                      value={customerProfile.state}
+                      onChange={(event) =>
+                        updateCustomerField("state", event.target.value)
+                      }
+                      placeholder="Enter state"
+                    />
+                  </div>
+
+                  <div className="entry-field">
+                    <label htmlFor="customer-city">City *</label>
+                    <input
+                      id="customer-city"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      value={customerProfile.city}
+                      onChange={(event) =>
+                        updateCustomerField("city", event.target.value)
+                      }
+                      placeholder="Enter city"
+                    />
+                  </div>
+
+                  <div className="entry-field">
+                    <label htmlFor="customer-locality">
+                      Locality / Area
+                    </label>
+                    <input
+                      id="customer-locality"
+                      type="text"
+                      maxLength={150}
+                      value={customerProfile.locality}
+                      onChange={(event) =>
+                        updateCustomerField("locality", event.target.value)
+                      }
+                      placeholder="Enter locality or area"
+                    />
+                  </div>
+
+                  <div className="entry-field">
+                    <label htmlFor="customer-address">Street address</label>
+                    <textarea
+                      id="customer-address"
+                      rows="3"
+                      maxLength={300}
+                      value={customerProfile.street_address}
+                      onChange={(event) =>
+                        updateCustomerField(
+                          "street_address",
+                          event.target.value
+                        )
+                      }
+                      placeholder="Enter complete street address"
+                    />
+                  </div>
+
+                  <div className="entry-field">
+                    <label>GPS Location</label>
+                    <div className="customer-location-row">
+                      <button
+                        className="entry-logout"
+                        type="button"
+                        onClick={captureCustomerLocation}
+                      >
+                        ◎ Update location
+                      </button>
+                      <span className="customer-location-note">
+                        {locationMessage ||
+                          "Use GPS to automatically fill the address fields."}
+                      </span>
+                    </div>
+                  </div>
+
+                  {customerProfile.latitude && customerProfile.longitude && (
+                    <small className="customer-location-note">
+                      GPS coordinates: {customerProfile.latitude},{" "}
+                      {customerProfile.longitude}
                     </small>
                   )}
-                </div>
 
-                <div className="entry-field">
-                  <label htmlFor="price">Price (₹ per unit)</label>
+                  {/* ADDITIONAL LOCATIONS — BEFORE CUSTOMER SUBMISSION */}
 
-                  <input
-                    id="price"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={form.price}
-                    onChange={(event) =>
-                      updateField("price", event.target.value)
-                    }
-                    placeholder="e.g. 34.00"
-                    required
-                  />
-                </div>
+                  <section className="customer-locations-section">
+                    <div className="customer-locations-heading">
+                      <div>
+                        <h3>Additional Locations (Optional)</h3>
+                        <p>
+                          Add other branches, warehouses or delivery
+                          locations belonging to this customer.
+                        </p>
+                      </div>
 
-                <div className="entry-field">
-                  <label>Price unit</label>
+                      <button
+                        type="button"
+                        className="customer-add-location"
+                        onClick={addAdditionalLocation}
+                        disabled={customerSaving || Boolean(pendingLocationCustomerId)}
+                      >
+                        + Add Another Location
+                      </button>
+                    </div>
 
-                  <div className="entry-units">
-                    <label className="entry-unit">
-                      <input
-                        type="radio"
-                        name="unit"
-                        value="kg"
-                        checked={form.unit === "kg"}
-                        readOnly
-                        disabled
-                      />
-                      Per kg
-                    </label>
+                    {additionalLocations.length === 0 && (
+                      <div className="customer-location-note">
+                        No additional locations added. Click the button above
+                        if this customer has more locations.
+                      </div>
+                    )}
 
-                    <label className="entry-unit">
-                      <input
-                        type="radio"
-                        name="unit"
-                        value="piece"
-                        checked={form.unit === "piece"}
-                        readOnly
-                        disabled
-                      />
-                      Per piece
-                    </label>
-                  </div>
-                </div>
+                    {additionalLocations.map((item, index) => (
+                      <div
+                        className="customer-location-card"
+                        key={item.localId}
+                      >
+                        <div className="customer-location-card-header">
+                          <strong>Additional Location {index + 1}</strong>
+                          <button
+                            type="button"
+                            className="customer-remove-location"
+                            onClick={() =>
+                              removeAdditionalLocation(item.localId)
+                            }
+                            disabled={customerSaving}
+                          >
+                            Remove
+                          </button>
+                        </div>
 
-                <div className="entry-field">
-                  <label htmlFor="notes">Notes (optional)</label>
+                        <div className="entry-field">
+                          <label htmlFor={`additional-location-name-${item.localId}`}>
+                            Location name *
+                          </label>
+                          <input
+                            id={`additional-location-name-${item.localId}`}
+                            type="text"
+                            maxLength={150}
+                            required
+                            value={item.name}
+                            onChange={(event) =>
+                              updateAdditionalLocation(
+                                item.localId,
+                                "name",
+                                event.target.value
+                              )
+                            }
+                            placeholder="e.g. Second warehouse, Branch 2"
+                          />
+                        </div>
 
-                  <textarea
-                    id="notes"
-                    rows="3"
-                    maxLength="2000"
-                    value={form.notes}
-                    onChange={(event) =>
-                      updateField("notes", event.target.value)
-                    }
-                    placeholder="Optional observations about this price"
-                  />
-                </div>
+                        <div className="entry-field">
+                          <label htmlFor={`additional-location-address-${item.localId}`}>
+                            Full location address *
+                          </label>
+                          <textarea
+                            id={`additional-location-address-${item.localId}`}
+                            rows="2"
+                            maxLength={255}
+                            required
+                            value={item.location}
+                            onChange={(event) =>
+                              updateAdditionalLocation(
+                                item.localId,
+                                "location",
+                                event.target.value
+                              )
+                            }
+                            placeholder="Enter complete address of this location"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </section>
 
-                <button
-                  className="entry-submit"
-                  type="submit"
-                  disabled={saving}
-                >
-                  {saving ? "Saving entry…" : "Save price entry →"}
-                </button>
-              </form>
+                  {/* RETRY FAILED LOCATIONS WITHOUT DUPLICATING CUSTOMER */}
 
-              <div className="entry-footnote">
-                Entries are associated with your signed-in account
-                automatically. Do not enter another user's prices.
-              </div>
-            </section>
+                  {pendingLocationCustomerId && pendingLocations.length > 0 && (
+                    <div className="customer-pending-location">
+                      <p>
+                        The customer has already been created.{" "}
+                        {pendingLocations.length} additional location(s)
+                        still need to be saved. Retrying will not create
+                        another customer.
+                      </p>
 
-            {/* PREVIOUS PRICE ENTRIES */}
+                      {pendingLocations.map((item, index) => (
+                        <div key={`${item.name}-${index}`}>
+                          <strong>{item.name}</strong>
+                          <div className="customer-location-note">
+                            {item.location}
+                          </div>
+                          {item.error && (
+                            <div className="customer-warehouse-feedback error">
+                              {item.error}
+                            </div>
+                          )}
+                        </div>
+                      ))}
 
-            <section className="entry-card">
-              <div className="entry-card-head">
-                <h2>
-                  Your previous entries{" "}
-                  <span className="entry-count">{entries.length}</span>
-                </h2>
+                      {pendingLocationError && (
+                        <div className="entry-message error" role="alert">
+                          {pendingLocationError}
+                        </div>
+                      )}
 
-                <p>Your saved prices, newest submissions first.</p>
-              </div>
+                      {pendingLocationMessage && (
+                        <div className="entry-message success" role="status">
+                          {pendingLocationMessage}
+                        </div>
+                      )}
 
-              {loadingEntries ? (
-                <div className="entry-empty">Loading your entries…</div>
-              ) : sortedEntries.length === 0 ? (
-                <div className="entry-empty">
-                  No price entries yet.
-                  <br />
-                  Submit your first vegetable price using the form.
-                </div>
-              ) : (
-                <div className="entry-list-wrap">
-                  <table
-                    className="entry-table"
-                    style={{ minWidth: 760 }}
-                  >
-                    <thead>
-                      <tr>
-                        <th>VEGETABLE</th>
-                        <th>PRICE</th>
-                        <th>SUBMITTED AT</th>
-                        <th>ENTRY STATUS</th>
-                        <th>NOTES</th>
-                        <th>CORRECTION</th>
-                      </tr>
-                    </thead>
+                      <button
+                        type="button"
+                        className="entry-submit"
+                        onClick={retryPendingLocations}
+                        disabled={retryingLocations}
+                      >
+                        {retryingLocations
+                          ? "Retrying locations…"
+                          : "Retry saving locations"}
+                      </button>
+                    </div>
+                  )}
 
-                    <tbody>
-                      {sortedEntries.map((entry) => {
-                        const request = latestCorrectionByEntry.get(
-                          entry.id
-                        );
-
-                        return (
-                          <tr key={entry.id}>
-                            <td className="entry-veg">
-                              {entry.vegetable}
-                            </td>
-
-                            <td className="entry-price">
-                              {money(entry.price)} / {entry.unit}
-                            </td>
-
-                            <td>
-                              <span className="entry-original-time">
-                                {formatTimestamp(entry.created_at)}
-                              </span>
-
-                              {entry.is_updated &&
-                                entry.last_updated_at && (
-                                  <span className="entry-updated-time">
-                                    Updated:{" "}
-                                    {formatTimestamp(entry.last_updated_at)}
-                                  </span>
-                                )}
-                            </td>
-
-                            <td>
-                              {entry.is_updated ? (
-                                <span className="entry-updated-badge">
-                                  Updated
-                                </span>
-                              ) : (
-                                <span style={{ color: "#78877a" }}>
-                                  Original entry
-                                </span>
-                              )}
-                            </td>
-
-                            <td>{entry.notes || "—"}</td>
-
-                            <td>
-                              {request?.status === "pending" ? (
-                                <span
-                                  style={{
-                                    color: "#9a6500",
-                                    fontWeight: 800,
-                                  }}
-                                >
-                                  Pending review
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="entry-logout"
-                                  onClick={() => openCorrectionForm(entry)}
-                                >
-                                  {request
-                                    ? "Request again"
-                                    : "Request correction"}
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* CORRECTION MESSAGES */}
-
-          {correctionMessage && (
-            <div
-              className="entry-message success"
-              role="status"
-              style={{ marginTop: 16 }}
-            >
-              {correctionMessage}
-            </div>
-          )}
-
-          {correctionError && (
-            <div
-              className="entry-message error"
-              role="alert"
-              style={{ marginTop: 16 }}
-            >
-              {correctionError}
-            </div>
-          )}
-
-          {/* CORRECTION REQUEST FORM */}
-
-          {selectedCorrectionEntry && (
-            <section className="entry-card" style={{ marginTop: 20 }}>
-              <div className="entry-card-head">
-                <h2>Request a price correction</h2>
-                <p>
-                  Submit the corrected price and explain why the original
-                  entry needs to be changed.
-                </p>
-              </div>
-
-              <form
-                className="entry-form"
-                onSubmit={submitCorrectionRequest}
-              >
-                <div className="entry-field">
-                  <label>Vegetable</label>
-                  <input
-                    value={selectedCorrectionEntry.vegetable}
-                    readOnly
-                  />
-                </div>
-
-                <div className="entry-field">
-                  <label>Original price</label>
-                  <input
-                    value={`${money(selectedCorrectionEntry.price)} / ${selectedCorrectionEntry.unit}`}
-                    readOnly
-                  />
-                </div>
-
-                <div className="entry-field">
-                  <label htmlFor="proposed-price">
-                    Proposed price (₹)
-                  </label>
-
-                  <input
-                    id="proposed-price"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    required
-                    value={correctionForm.proposed_price}
-                    onChange={(event) =>
-                      setCorrectionForm((current) => ({
-                        ...current,
-                        proposed_price: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-
-                <div className="entry-field">
-                  <label htmlFor="proposed-notes">
-                    Proposed notes (optional)
-                  </label>
-
-                  <textarea
-                    id="proposed-notes"
-                    rows="2"
-                    value={correctionForm.proposed_notes}
-                    onChange={(event) =>
-                      setCorrectionForm((current) => ({
-                        ...current,
-                        proposed_notes: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-
-                <div className="entry-field">
-                  <label htmlFor="correction-reason">
-                    Reason for correction
-                  </label>
-
-                  <textarea
-                    id="correction-reason"
-                    rows="3"
-                    required
-                    minLength="5"
-                    value={correctionForm.reason}
-                    onChange={(event) =>
-                      setCorrectionForm((current) => ({
-                        ...current,
-                        reason: event.target.value,
-                      }))
-                    }
-                    placeholder="Explain why this price needs correction"
-                  />
-                </div>
-
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                   <button
                     className="entry-submit"
                     type="submit"
-                    disabled={savingCorrection}
+                    disabled={customerSaving || Boolean(pendingLocationCustomerId)}
                   >
-                    {savingCorrection
-                      ? "Submitting request…"
-                      : "Submit correction request"}
+                    {customerSaving
+                      ? "Submitting customer details…"
+                      : "Submit customer details →"}
                   </button>
+                </form>
+              </section>
 
-                  <button
-                    className="entry-logout"
-                    type="button"
-                    onClick={() => setSelectedCorrectionEntry(null)}
+              {/* SUBMITTED CUSTOMER RECORDS */}
+
+              <section className="entry-card" style={{ marginTop: 20 }}>
+                <div className="entry-card-head">
+                  <h2>
+                    Your submitted customer details
+                    <span className="entry-count">
+                      {customerSubmissions.length}
+                    </span>
+                  </h2>
+                  <p>
+                    Your saved customer records, newest submissions first.
+                    You can request corrections for each customer.
+                  </p>
+                </div>
+
+                {customerCorrectionMessage && (
+                  <div
+                    className="entry-message success"
+                    style={{ margin: 18 }}
                   >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
-
-          {/* CORRECTION REQUEST HISTORY */}
-
-          {correctionRequests.length > 0 && (
-            <section className="entry-card" style={{ marginTop: 20 }}>
-              <div className="entry-card-head">
-                <h2>Correction request history</h2>
-                <p>
-                  Review status and administrator feedback for your
-                  requests.
-                </p>
-              </div>
-
-              <div className="entry-list-wrap">
-                <table
-                  className="entry-table"
-                  style={{ minWidth: 650 }}
-                >
-                  <thead>
-                    <tr>
-                      <th>VEGETABLE</th>
-                      <th>ORIGINAL</th>
-                      <th>PROPOSED</th>
-                      <th>STATUS</th>
-                      <th>ADMIN NOTE</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {correctionRequests.map((request) => (
-                      <tr key={request.id}>
-                        <td>{request.vegetable}</td>
-
-                        <td>
-                          {money(request.original_price)} / {request.unit}
-                        </td>
-
-                        <td>
-                          {money(request.proposed_price)} / {request.unit}
-                        </td>
-
-                        <td
-                          style={{
-                            fontWeight: 800,
-                            textTransform: "capitalize",
-                          }}
-                        >
-                          {request.status}
-                        </td>
-
-                        <td>{request.admin_note || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-
-          {/* VEGETABLE PRICE TRENDS */}
-
-          <section className="entry-card" style={{ marginTop: 20 }}>
-            <div className="entry-card-head">
-              <h2>Vegetable Price Trends</h2>
-              <p>
-                Daily average prices from your own valid entries.
-                Multiple entries for the same date are averaged.
-              </p>
-            </div>
-
-            <div className="entry-form">
-              <div className="entry-field">
-                <label htmlFor="trend-vegetable">
-                  Select vegetable
-                </label>
-
-                <select
-                  id="trend-vegetable"
-                  value={selectedTrendVegetable}
-                  onChange={(event) =>
-                    setSelectedTrendVegetable(event.target.value)
-                  }
-                  disabled={vegetables.length === 0}
-                >
-                  {vegetables.map((item) => (
-                    <option key={item.id} value={item.name}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {trendError && (
-                <div className="entry-message error" role="alert">
-                  {trendError}
-                </div>
-              )}
-
-              {loadingTrends ? (
-                <div className="entry-empty">
-                  Loading price trends…
-                </div>
-              ) : (
-                <PriceTrendChart points={trendPoints} />
-              )}
-            </div>
-          </section>
-
-          {/* CUSTOMER INFORMATION FORM */}
-
-          <section className="entry-card" style={{ marginTop: 20 }}>
-            <div className="entry-card-head">
-              <h2>Customer Details</h2>
-
-              <p>
-                Enter customer contact and location information.
-                Every submission is saved as a separate record.
-                Previous submissions will not be replaced.
-              </p>
-            </div>
-
-            <form
-              className="entry-form"
-              onSubmit={submitCustomerProfile}
-            >
-              {customerError && (
-                <div className="entry-message error" role="alert">
-                  {customerError}
-                </div>
-              )}
-
-              {customerMessage && (
-                <div className="entry-message success" role="status">
-                  {customerMessage}
-                </div>
-              )}
-
-              {/* Customer name */}
-
-              <div className="entry-field">
-                <label htmlFor="customer-name">
-                  Customer name *
-                </label>
-
-                <input
-                  id="customer-name"
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={150}
-                  value={customerProfile.contact_name}
-                  onChange={(event) =>
-                    updateCustomerField(
-                      "contact_name",
-                      event.target.value
-                    )
-                  }
-                  placeholder="Enter full name"
-                />
-              </div>
-
-              {/* Company or shop */}
-
-              <div className="entry-field">
-                <label htmlFor="customer-company">
-                  Company / Shop name *
-                </label>
-
-                <input
-                  id="customer-company"
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={180}
-                  value={customerProfile.organization}
-                  onChange={(event) =>
-                    updateCustomerField(
-                      "organization",
-                      event.target.value
-                    )
-                  }
-                  placeholder="Enter company or shop name"
-                />
-              </div>
-
-              {/* Primary mobile number */}
-
-              <div className="entry-field">
-                <label htmlFor="customer-mobile">
-                  Mobile number *
-                </label>
-
-                <input
-                  id="customer-mobile"
-                  type="tel"
-                  required
-                  minLength={7}
-                  maxLength={20}
-                  value={customerProfile.phone}
-                  onChange={(event) =>
-                    updateCustomerField(
-                      "phone",
-                      event.target.value
-                    )
-                  }
-                  placeholder="Enter primary mobile number"
-                />
-              </div>
-
-              {/* Customer email */}
-
-              <div className="entry-field">
-                <label htmlFor="customer-email">
-                  Customer email address
-                </label>
-
-                <input
-                  id="customer-email"
-                  type="email"
-                  maxLength={254}
-                  value={customerProfile.email}
-                  onChange={(event) =>
-                    updateCustomerField("email", event.target.value)
-                  }
-                  placeholder="Enter customer email address (optional)"
-                />
-              </div>
-
-              {/* Country */}
-
-              <div className="entry-field">
-                <label htmlFor="customer-country">
-                  Country *
-                </label>
-
-                <input
-                  id="customer-country"
-                  type="text"
-                  required
-                  maxLength={80}
-                  value={customerProfile.country}
-                  onChange={(event) =>
-                    updateCustomerField("country", event.target.value)
-                  }
-                />
-              </div>
-
-              {/* State */}
-
-              <div className="entry-field">
-                <label htmlFor="customer-state">State</label>
-
-                <input
-                  id="customer-state"
-                  type="text"
-                  maxLength={100}
-                  value={customerProfile.state}
-                  onChange={(event) =>
-                    updateCustomerField("state", event.target.value)
-                  }
-                  placeholder="Enter state"
-                />
-              </div>
-
-              {/* City */}
-
-              <div className="entry-field">
-                <label htmlFor="customer-city">City *</label>
-
-                <input
-                  id="customer-city"
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={100}
-                  value={customerProfile.city}
-                  onChange={(event) =>
-                    updateCustomerField("city", event.target.value)
-                  }
-                  placeholder="Enter city"
-                />
-              </div>
-
-              {/* Locality */}
-
-              <div className="entry-field">
-                <label htmlFor="customer-locality">
-                  Locality / Area
-                </label>
-
-                <input
-                  id="customer-locality"
-                  type="text"
-                  maxLength={150}
-                  value={customerProfile.locality}
-                  onChange={(event) =>
-                    updateCustomerField("locality", event.target.value)
-                  }
-                  placeholder="Enter locality or area"
-                />
-              </div>
-
-              {/* Street address */}
-
-              <div className="entry-field">
-                <label htmlFor="customer-address">
-                  Street address
-                </label>
-
-                <textarea
-                  id="customer-address"
-                  rows="3"
-                  maxLength={300}
-                  value={customerProfile.street_address}
-                  onChange={(event) =>
-                    updateCustomerField(
-                      "street_address",
-                      event.target.value
-                    )
-                  }
-                  placeholder="Enter complete street address"
-                />
-              </div>
-
-              {/* GPS capture */}
-
-              <div className="entry-field">
-                <label>GPS Location</label>
-
-                <div className="customer-location-row">
-                  <button
-                    className="entry-logout"
-                    type="button"
-                    onClick={captureCustomerLocation}
-                  >
-                    ◎ Update location
-                  </button>
-
-                  <span className="customer-location-note">
-                    {locationMessage ||
-                      "Use GPS to automatically fill the address fields."}
-                  </span>
-                </div>
-              </div>
-
-              {/* GPS coordinates */}
-
-              {customerProfile.latitude &&
-                customerProfile.longitude && (
-                  <small className="customer-location-note">
-                    GPS coordinates: {customerProfile.latitude},{" "}
-                    {customerProfile.longitude}
-                  </small>
+                    {customerCorrectionMessage}
+                  </div>
                 )}
 
-              {/* Submit customer record */}
+                {loadingCustomerRecords ? (
+                  <div className="entry-empty">
+                    Loading your customer records…
+                  </div>
+                ) : customerSubmissions.length === 0 ? (
+                  <div className="entry-empty">
+                    You have not submitted any customer details yet.
+                    Submit the form above to create your first record.
+                  </div>
+                ) : (
+                  <div className="entry-list-wrap">
+                    <table className="entry-table">
+                      <thead>
+                        <tr>
+                          <th>CUSTOMER</th>
+                          <th>COMPANY / SHOP</th>
+                          <th>MOBILE</th>
+                          <th>LOCATION</th>
+                          <th>SUBMITTED AT</th>
+                          <th>CORRECTION</th>
+                          <th>ORDER REQUEST</th>
+                        </tr>
+                      </thead>
 
-              <button
-                className="entry-submit"
-                type="submit"
-                disabled={customerSaving}
-              >
-                {customerSaving
-                  ? "Submitting customer details…"
-                  : "Submit customer details →"}
-              </button>
-            </form>
-          </section>
+                      <tbody>
+                        {customerSubmissions.map((record) => {
+                          const latestRequest =
+                            latestCustomerCorrectionById.get(record.id);
 
+                          const hasPending =
+                            latestRequest?.status === "pending";
+
+                          return (
+                            <tr key={record.id}>
+                              <td className="entry-veg">
+                                {record.contact_name}
+                              </td>
+                              <td>{record.organization}</td>
+                              <td>{record.phone}</td>
+                              <td>{readableCustomerLocation(record)}</td>
+                              <td>{formatTimestamp(record.created_at)}</td>
+                              <td>
+                                {hasPending ? (
+                                  <span className="customer-status">
+                                    Pending review
+                                  </span>
+                                ) : (
+                                  <button
+                                    className="customer-correction-button"
+                                    type="button"
+                                    onClick={() =>
+                                      openCustomerCorrection(record)
+                                    }
+                                  >
+                                    {latestRequest
+                                      ? "Request again"
+                                      : "Request correction"}
+                                  </button>
+                                )}
+                              </td>
+                              <td>
+                                <button className="customer-correction-button" type="button" onClick={() => openOrderForm(record)}>
+                                  {activeOrderCustomerId === record.id ? "Close" : "Add order"}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {activeOrderCustomerId !== null && (() => {
+                  const record = customerSubmissions.find((item) => item.id === activeOrderCustomerId);
+                  if (!record) return null;
+                  const form = getOrderForm(record.id);
+                  const warehouses = orderWarehouses[record.id] || [];
+                  return (
+                    <div className="entry-card" style={{ margin: "18px", padding: 18 }}>
+                      <div className="entry-card-head"><h2>New order request</h2><p>For {record.organization || record.contact_name}. Each submission is saved separately.</p></div>
+                      {orderErrors[record.id] && <div className="entry-message error" role="alert">{orderErrors[record.id]}</div>}
+                      {orderMessages[record.id] && <div className="entry-message success" role="status">{orderMessages[record.id]}</div>}
+                      <form className="entry-form" onSubmit={(event) => submitCustomerOrder(event, record)}>
+                        <div className="order-form-grid">
+                          <label className="order-form-field">
+                            <span>Vegetable</span>
+                            <select
+                              required
+                              value={form.vegetable_name}
+                              onChange={(event) =>
+                                updateOrderForm(record.id, "vegetable_name", event.target.value)
+                              }
+                              disabled={vegetables.length === 0}
+                            >
+                              <option value="">Select vegetable</option>
+                              {vegetables.map((item) => (
+                                <option key={item.id} value={item.name}>
+                                  {item.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label className="order-form-field">
+                            <span>Quantity (kg)</span>
+                            <input
+                              required
+                              type="number"
+                              min="50"
+                              step="0.01"
+                              value={form.quantity_kg}
+                              onChange={(event) =>
+                                updateOrderForm(record.id, "quantity_kg", event.target.value)
+                              }
+                              placeholder="Minimum 50 kg"
+                            />
+                          </label>
+
+                          <label className="order-form-field">
+                            <span>Delivery location</span>
+                            <select
+                              required
+                              value={form.warehouse_id}
+                              onChange={(event) => {
+                                const selectedLocation = event.target.value;
+                                setOrderForms((current) => ({
+                                  ...current,
+                                  [record.id]: {
+                                    ...(current[record.id] || {
+                                      vegetable_name: "",
+                                      quantity_kg: "50",
+                                      warehouse_id: "",
+                                      delivery_location: "",
+                                    }),
+                                    warehouse_id: selectedLocation,
+                                    delivery_location:
+                                      selectedLocation === "__new__"
+                                        ? (current[record.id]?.delivery_location || "")
+                                        : "",
+                                  },
+                                }));
+                              }}
+                            >
+                              <option value="">Choose a location</option>
+                              {getPrimaryCustomerLocation(record) && (
+                                <option value="primary">
+                                  Primary Location — {getPrimaryCustomerLocation(record)}
+                                </option>
+                              )}
+                              {warehouses.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                  {item.name} — {item.location}
+                                </option>
+                              ))}
+                              <option value="__new__">＋ Add a new location</option>
+                            </select>
+                          </label>
+
+                          {form.warehouse_id === "__new__" && (
+                            <label className="order-form-field">
+                              <span>New delivery location</span>
+                              <input
+                                required
+                                value={form.delivery_location}
+                                onChange={(event) =>
+                                  updateOrderForm(record.id, "delivery_location", event.target.value)
+                                }
+                                placeholder="Enter the complete delivery address"
+                              />
+                            </label>
+                          )}
+                        </div>
+                        <button
+                          className="entry-submit order-form-submit"
+                          type="submit"
+                          disabled={orderSavingId === record.id}
+                        >
+                          {orderSavingId === record.id ? "Submitting…" : "Submit order request"}
+                        </button>
+                      </form>
+                      <h3 className="order-history-heading">Order request history</h3>
+                      {(orderHistories[record.id] || []).length === 0 ? <p className="entry-empty">No order requests submitted yet.</p> : <div className="entry-list-wrap"><table className="entry-table"><thead><tr><th>VEGETABLE</th><th>QUANTITY</th><th>DELIVERY LOCATION</th><th>REQUESTED AT</th></tr></thead><tbody>{orderHistories[record.id].map((order) => <tr key={order.id}><td>{order.vegetable_name}</td><td>{order.quantity_kg} kg</td><td>{order.delivery_location}</td><td>{formatTimestamp(order.created_at)}</td></tr>)}</tbody></table></div>}
+                    </div>
+                  );
+                })()}
+              </section>
+
+              {/* CUSTOMER CORRECTION FORM */}
+
+              {selectedCustomerCorrection && (
+                <section className="entry-card" style={{ marginTop: 20 }}>
+                  <div className="entry-card-head">
+                    <h2>Request customer information correction</h2>
+                    <p>
+                      Update the proposed details for{" "}
+                      {selectedCustomerCorrection.organization}. The
+                      existing record will not change until Admin approval.
+                    </p>
+                  </div>
+
+                  <form
+                    className="entry-form"
+                    onSubmit={submitCustomerCorrection}
+                  >
+                    {customerCorrectionError && (
+                      <div className="entry-message error" role="alert">
+                        {customerCorrectionError}
+                      </div>
+                    )}
+
+                    <div className="customer-correction-grid">
+                      {[
+                        ["contact_name", "Customer name", "text"],
+                        ["organization", "Company / Shop name", "text"],
+                        ["phone", "Mobile number", "tel"],
+                        ["email", "Customer email", "email"],
+                        ["country", "Country", "text"],
+                        ["state", "State", "text"],
+                        ["city", "City", "text"],
+                        ["locality", "Locality / Area", "text"],
+                      ].map(([key, label, type]) => (
+                        <div className="entry-field" key={key}>
+                          <label htmlFor={`customer-correction-${key}`}>
+                            {label}
+                            {[
+                              "contact_name",
+                              "organization",
+                              "phone",
+                              "city",
+                            ].includes(key)
+                              ? " *"
+                              : ""}
+                          </label>
+
+                          <input
+                            id={`customer-correction-${key}`}
+                            type={type}
+                            required={[
+                              "contact_name",
+                              "organization",
+                              "phone",
+                              "city",
+                            ].includes(key)}
+                            value={customerCorrectionForm[key]}
+                            onChange={(event) =>
+                              setCustomerCorrectionForm((current) => ({
+                                ...current,
+                                [key]: event.target.value,
+                              }))
+                            }
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="entry-field">
+                      <label htmlFor="customer-correction-address">
+                        Street address
+                      </label>
+                      <textarea
+                        id="customer-correction-address"
+                        rows="3"
+                        maxLength={300}
+                        value={customerCorrectionForm.street_address}
+                        onChange={(event) =>
+                          setCustomerCorrectionForm((current) => ({
+                            ...current,
+                            street_address: event.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+
+                    <div className="entry-field">
+                      <label htmlFor="customer-correction-reason">
+                        Reason for correction *
+                      </label>
+                      <textarea
+                        id="customer-correction-reason"
+                        rows="3"
+                        minLength={5}
+                        maxLength={2000}
+                        required
+                        value={customerCorrectionForm.reason}
+                        onChange={(event) =>
+                          setCustomerCorrectionForm((current) => ({
+                            ...current,
+                            reason: event.target.value,
+                          }))
+                        }
+                        placeholder="Explain why these details need to be corrected"
+                      />
+                    </div>
+
+                    <button
+                      className="entry-submit"
+                      type="submit"
+                      disabled={customerCorrectionSaving}
+                    >
+                      {customerCorrectionSaving
+                        ? "Submitting request…"
+                        : "Submit correction request →"}
+                    </button>
+
+                    <button
+                      className="entry-logout"
+                      type="button"
+                      onClick={() => setSelectedCustomerCorrection(null)}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                </section>
+              )}
+
+              {/* CUSTOMER CORRECTION REQUEST HISTORY */}
+
+              <section className="entry-card" style={{ marginTop: 20 }}>
+                <div className="entry-card-head">
+                  <h2>
+                    Customer correction request history
+                    <span className="entry-count">
+                      {customerCorrectionRequests.length}
+                    </span>
+                  </h2>
+                  <p>
+                    Track the status and administrator feedback for your
+                    customer information correction requests.
+                  </p>
+                </div>
+
+                {customerCorrectionRequests.length === 0 ? (
+                  <div className="entry-empty">
+                    No customer correction requests yet.
+                  </div>
+                ) : (
+                  <div className="entry-list-wrap">
+                    <table className="entry-table">
+                      <thead>
+                        <tr>
+                          <th>CUSTOMER</th>
+                          <th>REQUESTED AT</th>
+                          <th>REASON</th>
+                          <th>STATUS</th>
+                          <th>ADMIN NOTE</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {[...customerCorrectionRequests]
+                          .sort(
+                            (a, b) =>
+                              new Date(b.created_at) -
+                              new Date(a.created_at)
+                          )
+                          .map((request) => {
+                            const original =
+                              request.original_details || {};
+
+                            return (
+                              <tr key={request.id}>
+                                <td>
+                                  {original.organization ||
+                                    `Customer #${request.customer_id}`}
+                                </td>
+                                <td>{formatTimestamp(request.created_at)}</td>
+                                <td>{request.reason}</td>
+                                <td>
+                                  <span
+                                    className={`customer-status ${String(
+                                      request.status || "pending"
+                                    ).toLowerCase()}`}
+                                  >
+                                    {request.status || "pending"}
+                                  </span>
+                                </td>
+                                <td>{request.admin_note || "—"}</td>
+                              </tr>
+                            );
+                          })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
         </div>
       </main>
     </>

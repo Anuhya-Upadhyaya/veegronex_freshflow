@@ -27,6 +27,8 @@ def authenticate_user(
 
     return user
 
+
+
 def register_user(
     db: Session,
     *,
@@ -35,7 +37,16 @@ def register_user(
     email: str,
     phone: str,
     password: str,
+    role_name: str = "user",
 ) -> User:
+    # Public registration is restricted to Employee/User accounts.
+    role_name = role_name.strip().lower()
+
+    if role_name != "user":
+        raise ValueError(
+            "Only Employee/User registration is available."
+        )
+
     existing_username = db.scalar(
         select(User).where(User.username == username)
     )
@@ -57,12 +68,15 @@ def register_user(
     if existing_phone is not None:
         raise ValueError("Phone number is already registered")
 
-    user_role = db.scalar(
+    selected_role = db.scalar(
         select(Role).where(Role.name == "user")
     )
 
-    if user_role is None:
-        raise ValueError("User role is not configured")
+    if selected_role is None:
+        raise ValueError(
+            "User role is not configured. "
+            "Please contact the administrator."
+        )
 
     user = User(
         full_name=full_name,
@@ -70,7 +84,7 @@ def register_user(
         email=email,
         phone=phone,
         password_hash=hash_password(password),
-        role_id=user_role.id,
+        role_id=selected_role.id,
         status="pending",
         email_verified=False,
         mfa_enabled=False,
@@ -81,6 +95,8 @@ def register_user(
     db.refresh(user)
 
     return user
+
+
 def approve_user(
     db: Session,
     *,

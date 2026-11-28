@@ -1,6 +1,6 @@
 
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from io import BytesIO
 
@@ -19,11 +19,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin, get_current_user
+from app.core.security import verify_password
 from app.db.session import get_db
 
 from app.models.customer import Customer
 from app.models.customer_profile import CustomerProfile
 from app.models.customer_correction_request import CustomerCorrectionRequest
+from app.models.customer_activity import CustomerStatusHistory, CustomerOrderRequest
 from app.models.user import User
 from app.models.warehouse import Warehouse
 
@@ -70,6 +72,42 @@ class WarehouseResponse(BaseModel):
     customer_id: int
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CustomerStatusUpdate(BaseModel):
+    status: str = Field(min_length=1, max_length=30)
+    admin_password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, value: str) -> str:
+        value = value.strip().lower().replace("_", " ")
+        allowed = {"not sent", "sent", "delivered", "on hold"}
+        if value not in allowed:
+            raise ValueError("Status must be Not Sent, Sent, Delivered or On Hold.")
+        return value
+
+
+class CustomerOrderCreate(BaseModel):
+    vegetable_name: str = Field(min_length=1, max_length=150)
+    quantity_kg: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    delivery_location: str = Field(min_length=1, max_length=2000)
+    warehouse_id: int | None = None
+
+    @field_validator("vegetable_name", "delivery_location")
+    @classmethod
+    def strip_required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be empty.")
+        return value
+
+    @field_validator("quantity_kg")
+    @classmethod
+    def enforce_minimum_quantity(cls, value: Decimal) -> Decimal:
+        if value < Decimal("50"):
+            raise ValueError("Minimum order quantity is 50 kg.")
+        return value
 
 
 # ============================================================
@@ -120,6 +158,47 @@ def get_customer_submission_response(customer, user):
         "user_email": user.email,
         "user_full_name": user.full_name,
     }
+
+
+def normalize_customer_reference(customer_id: int) -> tuple[str, int]:
+    if customer_id == 0:
+        raise HTTPException(status_code=400, detail="Invalid customer ID.")
+    return ("customer", customer_id) if customer_id > 0 else ("profile", abs(customer_id))
+
+
+def get_customer_status(db: Session, customer_type: str, customer_id: int) -> str:
+    latest = db.scalar(
+        select(CustomerStatusHistory)
+        .where(
+            CustomerStatusHistory.customer_type == customer_type,
+            CustomerStatusHistory.customer_id == customer_id,
+        )
+        .order_by(CustomerStatusHistory.changed_at.desc(), CustomerStatusHistory.id.desc())
+        .limit(1)
+    )
+    return latest.status if latest else "not sent"
+
+
+def get_status_history(db: Session, customer_type: str, customer_id: int):
+    return db.scalars(
+        select(CustomerStatusHistory)
+        .where(
+            CustomerStatusHistory.customer_type == customer_type,
+            CustomerStatusHistory.customer_id == customer_id,
+        )
+        .order_by(CustomerStatusHistory.changed_at.asc(), CustomerStatusHistory.id.asc())
+    ).all()
+
+
+def get_customer_orders(db: Session, customer_type: str, customer_id: int):
+    return db.scalars(
+        select(CustomerOrderRequest)
+        .where(
+            CustomerOrderRequest.customer_type == customer_type,
+            CustomerOrderRequest.customer_id == customer_id,
+        )
+        .order_by(CustomerOrderRequest.created_at.asc(), CustomerOrderRequest.id.asc())
+    ).all()
 
 
 def build_correction_email(correction, customer, user):
@@ -324,7 +403,7 @@ def format_excel_sheet(sheet):
         ).value
 
         # Additional locations section heading.
-        if first_value == "ADDITIONAL LOCATIONS":
+        if first_value in {"ADDITIONAL LOCATIONS", "CUSTOMER STATUS HISTORY", "ORDER REQUEST HISTORY"}:
             for cell in sheet[row_index]:
                 cell.fill = PatternFill(
                     fill_type="solid",
@@ -731,6 +810,133 @@ def get_customer_warehouses(
 
 
 # ============================================================
+# USER — CREATE CUSTOMER ORDER REQUEST
+# ============================================================
+
+@router.post("/customers/{customer_id}/orders", status_code=status.HTTP_201_CREATED)
+def create_customer_order_request(
+    customer_id: int,
+    payload: CustomerOrderCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Create an append-only order request for a customer's record."""
+    customer_type, actual_id = normalize_customer_reference(customer_id)
+
+    if customer_type == "customer":
+        customer = db.scalar(
+            select(Customer).where(
+                Customer.id == actual_id,
+                Customer.created_by_user_id == user.id,
+            )
+        )
+        if customer is None:
+            raise HTTPException(status_code=404, detail="Customer record not found.")
+        if payload.warehouse_id is not None:
+            warehouse = db.scalar(
+                select(Warehouse).where(
+                    Warehouse.id == payload.warehouse_id,
+                    Warehouse.customer_id == actual_id,
+                )
+            )
+            if warehouse is None:
+                raise HTTPException(status_code=400, detail="Selected location does not belong to this customer.")
+            location_snapshot = f"{warehouse.name} — {warehouse.location}"
+        else:
+            location_snapshot = payload.delivery_location
+    else:
+        profile = db.scalar(
+            select(CustomerProfile).where(
+                CustomerProfile.id == actual_id,
+                CustomerProfile.user_id == user.id,
+            )
+        )
+        if profile is None:
+            raise HTTPException(status_code=404, detail="Customer profile not found.")
+        if payload.warehouse_id is not None:
+            raise HTTPException(status_code=400, detail="A profile record has no saved warehouse locations. Enter the delivery location.")
+        location_snapshot = payload.delivery_location
+
+    order = CustomerOrderRequest(
+        customer_type=customer_type,
+        customer_id=actual_id,
+        requested_by_user_id=user.id,
+        vegetable_name=payload.vegetable_name,
+        quantity_kg=payload.quantity_kg,
+        warehouse_id=payload.warehouse_id,
+        delivery_location=location_snapshot,
+        created_at=datetime.now(timezone.utc),
+    )
+    try:
+        db.add(order)
+        db.flush()
+        notify_admins(
+            db,
+            "New customer order request",
+            f"{user.full_name or user.username} requested {payload.quantity_kg} kg of {payload.vegetable_name}. Delivery: {location_snapshot}. Order #{order.id}.",
+            "customer_order",
+        )
+        db.commit()
+        db.refresh(order)
+    except Exception:
+        db.rollback()
+        logger.exception("Unable to save order request for customer %s", customer_id)
+        raise
+
+    subject = f"FreshFlow: New customer order request #{order.id}"
+    body = (
+        f"A new customer order request has been submitted.\n\n"
+        f"Customer record: {customer_id} ({customer_type})\n"
+        f"Submitted by: {user.full_name or user.username} ({user.email})\n"
+        f"Vegetable: {order.vegetable_name}\n"
+        f"Quantity: {order.quantity_kg} kg\n"
+        f"Delivery location: {order.delivery_location}\n"
+        f"Submitted at: {order.created_at.isoformat()}\n"
+    )
+    try:
+        send_admin_email(subject, body)
+    except Exception:
+        logger.exception("Order %s was saved, but admin email notification failed", order.id)
+
+    return {
+        "id": order.id,
+        "customer_type": order.customer_type,
+        "customer_id": customer_id,
+        "vegetable_name": order.vegetable_name,
+        "quantity_kg": float(order.quantity_kg),
+        "delivery_location": order.delivery_location,
+        "created_at": order.created_at,
+    }
+
+
+@router.get("/customers/{customer_id}/orders")
+def get_customer_order_requests(
+    customer_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return order requests only for a customer record owned by the user."""
+    customer_type, actual_id = normalize_customer_reference(customer_id)
+    if customer_type == "customer":
+        owned = db.scalar(select(Customer.id).where(Customer.id == actual_id, Customer.created_by_user_id == user.id))
+    else:
+        owned = db.scalar(select(CustomerProfile.id).where(CustomerProfile.id == actual_id, CustomerProfile.user_id == user.id))
+    if owned is None:
+        raise HTTPException(status_code=404, detail="Customer record not found.")
+    orders = get_customer_orders(db, customer_type, actual_id)
+    return [
+        {
+            "id": item.id,
+            "vegetable_name": item.vegetable_name,
+            "quantity_kg": float(item.quantity_kg),
+            "delivery_location": item.delivery_location,
+            "created_at": item.created_at,
+        }
+        for item in orders
+    ]
+
+
+# ============================================================
 # USER — CREATE CUSTOMER CORRECTION REQUEST
 # ============================================================
 
@@ -921,10 +1127,7 @@ def get_my_customer_correction_requests(
 # ADMIN — CUSTOMER SUBMISSION DIRECTORY
 # ============================================================
 
-@router.get(
-    "/admin/customers",
-    response_model=list[CustomerSubmissionResponse],
-)
+@router.get("/admin/customers")
 def list_customer_submissions(
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
@@ -942,9 +1145,10 @@ def list_customer_submissions(
     ).all()
 
     for customer, user in new_customers:
-        all_records.append(
-            get_customer_submission_response(customer, user)
-        )
+        customer_record = get_customer_submission_response(customer, user)
+        customer_record["status"] = get_customer_status(db, "customer", customer.id)
+        customer_record["customer_type_ref"] = "customer"
+        all_records.append(customer_record)
 
     existing_profiles = db.execute(
         select(CustomerProfile, User)
@@ -980,6 +1184,8 @@ def list_customer_submissions(
             "created_at": profile.created_at,
             "user_email": user.email,
             "user_full_name": user.full_name,
+            "status": get_customer_status(db, "profile", profile.id),
+            "customer_type_ref": "profile",
         })
 
     all_records.sort(
@@ -993,6 +1199,97 @@ def list_customer_submissions(
     )
 
     return all_records
+
+
+# ============================================================
+# ADMIN — CUSTOMER STATUS AND HISTORY
+# ============================================================
+
+@router.put("/admin/customers/{customer_id}/status")
+def update_customer_status(
+    customer_id: int,
+    payload: CustomerStatusUpdate,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Verify the admin password and append a timestamped status change."""
+    if not verify_password(payload.admin_password, admin.password_hash):
+        raise HTTPException(status_code=401, detail="Admin password is incorrect.")
+
+    customer_type, actual_id = normalize_customer_reference(customer_id)
+    if customer_type == "customer":
+        exists = db.scalar(select(Customer.id).where(Customer.id == actual_id))
+    else:
+        exists = db.scalar(select(CustomerProfile.id).where(CustomerProfile.id == actual_id))
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Customer record not found.")
+
+    previous = get_customer_status(db, customer_type, actual_id)
+    new_status = payload.status
+    if previous == new_status:
+        raise HTTPException(status_code=400, detail="The customer already has this status.")
+
+    history = CustomerStatusHistory(
+        customer_type=customer_type,
+        customer_id=actual_id,
+        status=new_status,
+        changed_by_user_id=admin.id,
+        changed_at=datetime.now(timezone.utc),
+    )
+    try:
+        db.add(history)
+        db.commit()
+        db.refresh(history)
+    except Exception:
+        db.rollback()
+        logger.exception("Unable to update status for customer %s", customer_id)
+        raise
+
+    return {
+        "customer_id": customer_id,
+        "status": history.status,
+        "changed_at": history.changed_at,
+        "changed_by_user_id": history.changed_by_user_id,
+    }
+
+
+@router.get("/admin/customers/{customer_id}/activity")
+def admin_get_customer_activity(
+    customer_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Return complete status and order history for the customer."""
+    customer_type, actual_id = normalize_customer_reference(customer_id)
+    if customer_type == "customer":
+        exists = db.scalar(select(Customer.id).where(Customer.id == actual_id))
+    else:
+        exists = db.scalar(select(CustomerProfile.id).where(CustomerProfile.id == actual_id))
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Customer record not found.")
+
+    return {
+        "status": get_customer_status(db, customer_type, actual_id),
+        "status_history": [
+            {
+                "status": item.status,
+                "changed_at": item.changed_at,
+                "changed_by_user_id": item.changed_by_user_id,
+            }
+            for item in get_status_history(db, customer_type, actual_id)
+        ],
+        "orders": [
+            {
+                "id": item.id,
+                "vegetable_name": item.vegetable_name,
+                "quantity_kg": float(item.quantity_kg),
+                "delivery_location": item.delivery_location,
+                "created_at": item.created_at,
+                "requested_by_user_id": item.requested_by_user_id,
+            }
+            for item in get_customer_orders(db, customer_type, actual_id)
+        ],
+    }
 
 
 # ============================================================
@@ -1177,6 +1474,74 @@ def admin_export_customer_excel(
                     excel_safe_value(field),
                     excel_safe_value(value),
                 ])
+
+    # --------------------------------------------------------
+    # CUSTOMER STATUS HISTORY
+    # --------------------------------------------------------
+
+        # --------------------------------------------------------
+    # CUSTOMER STATUS HISTORY
+    # --------------------------------------------------------
+
+    customer_type, actual_id = normalize_customer_reference(customer_id)
+
+    status_history = get_status_history(
+        db,
+        customer_type,
+        actual_id,
+    )
+
+    sheet.append(["CUSTOMER STATUS HISTORY", ""])
+
+    # Column headings
+    sheet.append([
+        "Status",
+        "Changed At",
+        "Changed By User ID",
+    ])
+
+    if status_history:
+        for item in status_history:
+            changed_at = item.changed_at
+
+            # Keep the complete timestamp, including timezone.
+            if changed_at is not None:
+                changed_at = (
+                    changed_at.isoformat(sep=" ", timespec="seconds")
+                )
+
+            sheet.append([
+                excel_safe_value(item.status.title()),
+                excel_safe_value(changed_at),
+                excel_safe_value(item.changed_by_user_id),
+            ])
+    else:
+        sheet.append([
+            "Not Sent",
+            "No status updates recorded",
+            "",
+        ])
+    # --------------------------------------------------------
+    # CUSTOMER ORDER REQUEST HISTORY
+    # --------------------------------------------------------
+
+    orders = get_customer_orders(db, customer_type, actual_id)
+    sheet.append(["ORDER REQUEST HISTORY", ""])
+    if orders:
+        for index, item in enumerate(orders, start=1):
+            sheet.append([f"Order Request {index}", ""])
+            for field, value in {
+                "Order ID": item.id,
+                "Vegetable": item.vegetable_name,
+                "Quantity (kg)": item.quantity_kg,
+                "Delivery Location": item.delivery_location,
+                "Requested At": item.created_at,
+                "Requested By User ID": item.requested_by_user_id,
+            }.items():
+                if not is_empty_excel_value(value):
+                    sheet.append([excel_safe_value(field), excel_safe_value(value)])
+    else:
+        sheet.append(["Order Requests", "No order requests recorded"])
 
     # --------------------------------------------------------
     # FORMAT AND DOWNLOAD

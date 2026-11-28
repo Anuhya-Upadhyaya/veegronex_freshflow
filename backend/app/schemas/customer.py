@@ -234,3 +234,62 @@ class NotificationResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+# ============================================================
+# CUSTOMER CORRECTION REQUEST — CREATE
+# ============================================================
+
+class CustomerCorrectionRequestCreate(BaseModel):
+    proposed_details: CustomerSubmissionCreate
+    reason: str = Field(min_length=5, max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        value = value.strip()
+
+        if not value:
+            raise ValueError("A correction reason is required")
+
+        return value
+
+
+# ============================================================
+# CUSTOMER CORRECTION REQUEST — ADMIN DECISION
+# ============================================================
+
+class CustomerCorrectionDecision(BaseModel):
+    decision: str
+    admin_note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("decision")
+    @classmethod
+    def validate_decision(cls, value: str) -> str:
+        value = value.strip().lower()
+
+        if value not in {"approved", "rejected"}:
+            raise ValueError(
+                "Decision must be approved or rejected"
+            )
+
+        return value
+
+
+# ============================================================
+# CUSTOMER CORRECTION REQUEST — RESPONSE
+# ============================================================
+
+class CustomerCorrectionRequestResponse(BaseModel):
+    id: int
+    customer_id: int
+    user_id: int
+    original_details: dict
+    proposed_details: dict
+    reason: str
+    status: str
+    admin_note: str | None = None
+    reviewed_by: int | None = None
+    reviewed_at: datetime | None = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

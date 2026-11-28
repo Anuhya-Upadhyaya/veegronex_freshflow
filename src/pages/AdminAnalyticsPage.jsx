@@ -22,16 +22,12 @@ const styles = `
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
 
-  /* The sidebar is now supplied by AdminLayout.jsx.
-     Do not add another sidebar or reserve space for one here. */
-
   .analytics-content {
     width: 100%;
     max-width: 100%;
     min-width: 0;
     margin: 0;
     padding: 30px 34px;
-    box-sizing: border-box;
   }
 
   .analytics-topbar {
@@ -319,8 +315,12 @@ const styles = `
 
   @media (max-width: 1100px) {
     .analytics-content { padding: 25px 22px; }
-    .analytics-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .analytics-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .analytics-filter-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .analytics-stat-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   @media (max-width: 720px) {
@@ -605,6 +605,7 @@ function AdminAnalyticsPage() {
 
   const [admin, setAdmin] = useState(null);
   const [vegetables, setVegetables] = useState([]);
+
   const [data, setData] = useState({
     summary: {
       total_entries: 0,
@@ -625,6 +626,10 @@ function AdminAnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // ======================================================
+  // LOAD ANALYTICS
+  // ======================================================
+
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -636,15 +641,16 @@ function AdminAnalyticsPage() {
     }
 
     try {
-      const [analytics, currentAdmin, vegetableList] = await Promise.all([
-        getPriceAnalytics({
-          start_date: dateMode === "single" ? selectedDate : startDate,
-          end_date: dateMode === "single" ? selectedDate : endDate,
-          vegetable,
-        }),
-        getCurrentUser(),
-        getAllVegetables(),
-      ]);
+      const [analytics, currentAdmin, vegetableList] =
+        await Promise.all([
+          getPriceAnalytics({
+            start_date: dateMode === "single" ? selectedDate : startDate,
+            end_date: dateMode === "single" ? selectedDate : endDate,
+            vegetable,
+          }),
+          getCurrentUser(),
+          getAllVegetables(),
+        ]);
 
       if (
         String(
@@ -659,6 +665,7 @@ function AdminAnalyticsPage() {
       }
 
       setAdmin(currentAdmin);
+
       setData({
         summary: analytics?.summary || {
           total_entries: 0,
@@ -666,13 +673,19 @@ function AdminAnalyticsPage() {
           minimum_price: 0,
           maximum_price: 0,
         },
+
         comparisons: Array.isArray(analytics?.comparisons)
           ? analytics.comparisons
           : [],
-        entries: Array.isArray(analytics?.entries) ? analytics.entries : [],
+
+        entries: Array.isArray(analytics?.entries)
+          ? analytics.entries
+          : [],
       });
 
-      setVegetables(Array.isArray(vegetableList) ? vegetableList : []);
+      setVegetables(
+        Array.isArray(vegetableList) ? vegetableList : []
+      );
 
       const availableNames = (analytics?.comparisons || []).map(
         (item) => item.vegetable
@@ -683,8 +696,11 @@ function AdminAnalyticsPage() {
           ? current
           : availableNames[0] || ""
       );
+
     } catch (err) {
-      const message = err?.message || "Unable to load price analytics.";
+      const message =
+        err?.message || "Unable to load price analytics.";
+
       const lower = message.toLowerCase();
 
       if (
@@ -699,14 +715,26 @@ function AdminAnalyticsPage() {
       }
 
       setError(message);
+
     } finally {
       setLoading(false);
     }
-  }, [dateMode, selectedDate, startDate, endDate, vegetable, navigate]);
+  }, [
+    dateMode,
+    selectedDate,
+    startDate,
+    endDate,
+    vegetable,
+    navigate,
+  ]);
 
   useEffect(() => {
     loadAnalytics();
   }, [loadAnalytics]);
+
+  // ======================================================
+  // CHART DATA
+  // ======================================================
 
   const chartComparison = useMemo(
     () =>
@@ -718,6 +746,10 @@ function AdminAnalyticsPage() {
 
   const chartObservations = chartComparison?.observations || [];
 
+  // ======================================================
+  // FILTER ACTIONS
+  // ======================================================
+
   const resetFilters = () => {
     setDateMode("range");
     setSelectedDate("");
@@ -726,6 +758,10 @@ function AdminAnalyticsPage() {
     setVegetable("");
   };
 
+  // ======================================================
+  // CSV EXPORT
+  // ======================================================
+
   const exportFilename =
     dateMode === "single"
       ? `freshflow-price-analytics-${selectedDate || "all-dates"}.csv`
@@ -733,23 +769,75 @@ function AdminAnalyticsPage() {
         ? `freshflow-price-analytics-${startDate || "start"}-to-${endDate || "end"}.csv`
         : "freshflow-price-analytics-all-dates.csv";
 
+  // ======================================================
+  // PRICE DIFFERENCE FORMATTING
+  // ======================================================
+
+  const formatPriceDifference = (difference) => {
+    if (
+      difference === null ||
+      difference === undefined ||
+      !Number.isFinite(Number(difference))
+    ) {
+      return "N/A";
+    }
+
+    const value = Number(difference);
+
+    if (value > 0) {
+      return `+${moneyFormat(value)}`;
+    }
+
+    if (value < 0) {
+      return `−${moneyFormat(Math.abs(value))}`;
+    }
+
+    return moneyFormat(0);
+  };
+
+  const getDifferenceColor = (difference) => {
+    if (
+      difference === null ||
+      difference === undefined ||
+      !Number.isFinite(Number(difference))
+    ) {
+      return "#888888";
+    }
+
+    const value = Number(difference);
+
+    if (value > 0) return "#dc2626";
+    if (value < 0) return "#16a34a";
+
+    return "#64748b";
+  };
+
+  // ======================================================
+  // PAGE
+  // ======================================================
+
   return (
     <>
       <style>{styles}</style>
 
       <div className="analytics-page">
-        {/* Shared sidebar is rendered by AdminLayout.jsx */}
-
         <main className="analytics-content">
+
+          {/* PAGE HEADER */}
+
           <header className="analytics-topbar">
             <div>
               <div className="analytics-breadcrumb">
                 Workspace / Price Analytics
               </div>
-              <h1 className="analytics-title">Price Analytics</h1>
+
+              <h1 className="analytics-title">
+                Price Analytics
+              </h1>
+
               <p className="analytics-subtitle">
-                Explore submitted vegetable prices, compare observations, and
-                track price movement over time.
+                Explore submitted vegetable prices, compare observations,
+                and track price movement over time.
               </p>
             </div>
 
@@ -761,24 +849,38 @@ function AdminAnalyticsPage() {
             </div>
           </header>
 
+          {/* ERROR MESSAGE */}
+
           {error && (
-            <div className="analytics-message analytics-error" role="alert">
+            <div
+              className="analytics-message analytics-error"
+              role="alert"
+            >
               <strong>Unable to load analytics.</strong>
               <div>{error}</div>
             </div>
           )}
 
+          {/* FILTER PANEL */}
+
           <section className="analytics-filter-panel">
-            <h2 className="analytics-filter-title">Filter price records</h2>
+            <h2 className="analytics-filter-title">
+              Filter price records
+            </h2>
 
             <div className="analytics-filter-grid">
               <div className="analytics-field">
-                <label htmlFor="analytics-date-mode">Date selection</label>
+                <label htmlFor="analytics-date-mode">
+                  Date selection
+                </label>
+
                 <select
                   id="analytics-date-mode"
                   className="analytics-input"
                   value={dateMode}
-                  onChange={(event) => setDateMode(event.target.value)}
+                  onChange={(event) =>
+                    setDateMode(event.target.value)
+                  }
                 >
                   <option value="single">Single day</option>
                   <option value="range">Date range</option>
@@ -787,52 +889,73 @@ function AdminAnalyticsPage() {
 
               {dateMode === "single" ? (
                 <div className="analytics-field">
-                  <label htmlFor="analytics-single-date">Select day</label>
+                  <label htmlFor="analytics-single-date">
+                    Select day
+                  </label>
+
                   <input
                     id="analytics-single-date"
                     className="analytics-input"
                     type="date"
                     value={selectedDate}
-                    onChange={(event) => setSelectedDate(event.target.value)}
+                    onChange={(event) =>
+                      setSelectedDate(event.target.value)
+                    }
                   />
                 </div>
               ) : (
                 <>
                   <div className="analytics-field">
-                    <label htmlFor="analytics-start-date">Start date</label>
+                    <label htmlFor="analytics-start-date">
+                      Start date
+                    </label>
+
                     <input
                       id="analytics-start-date"
                       className="analytics-input"
                       type="date"
                       value={startDate}
                       max={endDate || undefined}
-                      onChange={(event) => setStartDate(event.target.value)}
+                      onChange={(event) =>
+                        setStartDate(event.target.value)
+                      }
                     />
                   </div>
 
                   <div className="analytics-field">
-                    <label htmlFor="analytics-end-date">End date</label>
+                    <label htmlFor="analytics-end-date">
+                      End date
+                    </label>
+
                     <input
                       id="analytics-end-date"
                       className="analytics-input"
                       type="date"
                       value={endDate}
                       min={startDate || undefined}
-                      onChange={(event) => setEndDate(event.target.value)}
+                      onChange={(event) =>
+                        setEndDate(event.target.value)
+                      }
                     />
                   </div>
                 </>
               )}
 
               <div className="analytics-field">
-                <label htmlFor="analytics-vegetable">Vegetable</label>
+                <label htmlFor="analytics-vegetable">
+                  Vegetable
+                </label>
+
                 <select
                   id="analytics-vegetable"
                   className="analytics-input"
                   value={vegetable}
-                  onChange={(event) => setVegetable(event.target.value)}
+                  onChange={(event) =>
+                    setVegetable(event.target.value)
+                  }
                 >
                   <option value="">All vegetables</option>
+
                   {vegetables.map((item) => (
                     <option key={item.id} value={item.name}>
                       {item.name}
@@ -866,7 +989,9 @@ function AdminAnalyticsPage() {
               <button
                 type="button"
                 className="analytics-button secondary"
-                onClick={() => downloadCsv(data.entries, exportFilename)}
+                onClick={() =>
+                  downloadCsv(data.entries, exportFilename)
+                }
                 disabled={loading || data.entries.length === 0}
               >
                 Export filtered CSV
@@ -883,71 +1008,99 @@ function AdminAnalyticsPage() {
             </div>
           </section>
 
+          {/* SUMMARY CARDS */}
+
           <section
             className="analytics-stat-grid"
             aria-label="Price analytics summary"
           >
             <article className="analytics-stat-card">
-              <div className="analytics-stat-label">Total entries</div>
+              <div className="analytics-stat-label">
+                Total entries
+              </div>
+
               <div className="analytics-stat-number">
                 {numberFormat(data.summary.total_entries)}
               </div>
+
               <div className="analytics-stat-caption">
                 Records matching the selected filters
               </div>
             </article>
 
             <article className="analytics-stat-card">
-              <div className="analytics-stat-label">Average price</div>
+              <div className="analytics-stat-label">
+                Average price
+              </div>
+
               <div className="analytics-stat-number">
                 {moneyFormat(data.summary.average_price)}
               </div>
+
               <div className="analytics-stat-caption">
                 Across all filtered entries
               </div>
             </article>
 
             <article className="analytics-stat-card">
-              <div className="analytics-stat-label">Minimum price</div>
+              <div className="analytics-stat-label">
+                Minimum price
+              </div>
+
               <div className="analytics-stat-number">
                 {moneyFormat(data.summary.minimum_price)}
               </div>
+
               <div className="analytics-stat-caption">
                 Lowest filtered record
               </div>
             </article>
 
             <article className="analytics-stat-card">
-              <div className="analytics-stat-label">Maximum price</div>
+              <div className="analytics-stat-label">
+                Maximum price
+              </div>
+
               <div className="analytics-stat-number">
                 {moneyFormat(data.summary.maximum_price)}
               </div>
+
               <div className="analytics-stat-caption">
                 Highest filtered record
               </div>
             </article>
           </section>
 
+          {/* PRICE TREND CHART */}
+
           <section className="analytics-panel">
             <header className="analytics-panel-header">
               <div>
                 <h2>Price trend</h2>
-                <p>Review recorded prices for one vegetable at a time.</p>
+
+                <p>
+                  Review recorded prices for one vegetable at a time.
+                </p>
               </div>
 
               <div className="analytics-field">
                 <label htmlFor="analytics-chart-vegetable">
                   Chart vegetable
                 </label>
+
                 <select
                   id="analytics-chart-vegetable"
                   className="analytics-input"
                   value={chartVegetable}
-                  onChange={(event) => setChartVegetable(event.target.value)}
+                  onChange={(event) =>
+                    setChartVegetable(event.target.value)
+                  }
                   disabled={data.comparisons.length === 0}
                 >
                   {data.comparisons.length === 0 && (
-                    <option value="">No data available</option>
+                    <option value="">
+                      No data available
+                    </option>
                   )}
 
                   {data.comparisons.map((item) => (
@@ -972,6 +1125,7 @@ function AdminAnalyticsPage() {
                   observations={chartObservations}
                   vegetable={chartComparison.vegetable}
                 />
+
                 <div
                   style={{
                     padding: "0 20px 20px",
@@ -980,11 +1134,18 @@ function AdminAnalyticsPage() {
                   }}
                 >
                   Unit: <strong>{chartComparison.unit}</strong>
+
                   {" · "}Average:{" "}
-                  <strong>{moneyFormat(chartComparison.average_price)}</strong>
-                  {" · "}Range:{" "}
+
                   <strong>
-                    {moneyFormat(chartComparison.minimum_price)} –{" "}
+                    {moneyFormat(chartComparison.average_price)}
+                  </strong>
+
+                  {" · "}Range:{" "}
+
+                  <strong>
+                    {moneyFormat(chartComparison.minimum_price)}
+                    {" – "}
                     {moneyFormat(chartComparison.maximum_price)}
                   </strong>
                 </div>
@@ -996,10 +1157,13 @@ function AdminAnalyticsPage() {
             )}
           </section>
 
+          {/* VEGETABLE COMPARISON */}
+
           <section className="analytics-panel">
             <header className="analytics-panel-header">
               <div>
                 <h2>Vegetable comparison</h2>
+
                 <p>
                   Statistics are grouped by vegetable and configured unit.
                 </p>
@@ -1013,6 +1177,7 @@ function AdminAnalyticsPage() {
             ) : data.comparisons.length === 0 ? (
               <div className="analytics-table-empty">
                 <strong>No matching records</strong>
+
                 <div>
                   Try another date range or select a different vegetable.
                 </div>
@@ -1030,30 +1195,53 @@ function AdminAnalyticsPage() {
                       <th>MAXIMUM</th>
                     </tr>
                   </thead>
+
                   <tbody>
-                    {data.comparisons.map((item) => (
-                      <tr key={`${item.vegetable}-${item.unit}`}>
-                        <td><strong>{item.vegetable}</strong></td>
-                        <td>{item.unit}</td>
-                        <td>{numberFormat(item.entry_count)}</td>
-                        <td>{moneyFormat(item.average_price)}</td>
-                        <td>{moneyFormat(item.minimum_price)}</td>
-                        <td>{moneyFormat(item.maximum_price)}</td>
-                      </tr>
-                    ))}
+                    {data.comparisons.map((item) => {
+                      const key = `${item.vegetable}-${item.unit}`;
+
+                      return (
+                        <tr key={key}>
+                          <td>
+                            <strong>{item.vegetable}</strong>
+                          </td>
+
+                          <td>{item.unit}</td>
+
+                          <td>
+                            {numberFormat(item.entry_count)}
+                          </td>
+
+                          <td>
+                            {moneyFormat(item.average_price)}
+                          </td>
+
+                          <td>
+                            {moneyFormat(item.minimum_price)}
+                          </td>
+
+                          <td>
+                            {moneyFormat(item.maximum_price)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
           </section>
 
+          {/* FILTERED PRICE RECORDS */}
+
           <section className="analytics-panel">
             <header className="analytics-panel-header">
               <div>
                 <h2>Filtered price records</h2>
+
                 <p>
-                  {numberFormat(data.entries.length)} record(s) included in the
-                  current results and CSV export.
+                  {numberFormat(data.entries.length)} record(s) included
+                  in the current results and CSV export.
                 </p>
               </div>
             </header>
@@ -1076,30 +1264,72 @@ function AdminAnalyticsPage() {
                       <th>PRICE</th>
                       <th>SUBMITTED BY</th>
                       <th>SUBMITTED AT</th>
+                      <th>PRICE DIFFERENCE (₹)</th>
                     </tr>
                   </thead>
+
                   <tbody>
-                    {data.entries.map((entry) => (
-                      <tr key={entry.id}>
-                        <td>{dateFormat(entry.entry_date)}</td>
-                        <td>{entry.vegetable}</td>
-                        <td>
-                          {moneyFormat(entry.price)} / {entry.unit}
-                        </td>
-                        <td>{entry.submitter_name || "—"}</td>
-                        <td>{dateTimeFormat(entry.created_at)}</td>
-                      </tr>
-                    ))}
+                    {data.entries.map((entry) => {
+                      const comparison = data.comparisons.find(
+                        (item) =>
+                          item.vegetable === entry.vegetable &&
+                          item.unit === entry.unit
+                      );
+
+                      const difference = comparison?.price_difference;
+
+                      return (
+                        <tr key={entry.id}>
+                          <td>
+                            {dateFormat(entry.entry_date)}
+                          </td>
+
+                          <td>
+                            {entry.vegetable}
+                          </td>
+
+                          <td>
+                            {moneyFormat(entry.price)} / {entry.unit}
+                          </td>
+
+                          <td>
+                            {entry.submitter_name || "—"}
+                          </td>
+
+                          <td>
+                            {dateTimeFormat(entry.created_at)}
+                          </td>
+
+                          <td>
+                            <strong
+                              style={{
+                                color: getDifferenceColor(difference),
+                              }}
+                            >
+                              {formatPriceDifference(difference)}
+                            </strong>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
           </section>
 
+          {/* FOOTER */}
+
           <footer className="analytics-footer">
-            <span>Veegronex FreshFlow · Price Analytics</span>
-            <span>Data supplied by the authenticated backend API</span>
+            <span>
+              Veegronex FreshFlow · Price Analytics
+            </span>
+
+            <span>
+              Data supplied by the authenticated backend API
+            </span>
           </footer>
+
         </main>
       </div>
     </>

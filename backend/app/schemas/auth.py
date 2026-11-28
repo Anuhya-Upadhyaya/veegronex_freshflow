@@ -1,4 +1,6 @@
+
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
@@ -12,11 +14,14 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     confirm_password: str = Field(min_length=8, max_length=128)
 
+    # Public registration can create employee or customer accounts.
+    # Admin accounts must never be selectable through public registration.
+    role: Literal["user", "customer"] = "user"
+
     @model_validator(mode="after")
     def validate_passwords(self):
         if self.password != self.confirm_password:
             raise ValueError("Passwords do not match")
-
         return self
 
 
@@ -40,6 +45,8 @@ class UserResponse(BaseModel):
     model_config = {
         "from_attributes": True
     }
+
+
 class AdminUserResponse(BaseModel):
     id: int
     username: str

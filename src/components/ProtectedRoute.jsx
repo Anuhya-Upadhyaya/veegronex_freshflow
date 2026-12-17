@@ -9,7 +9,7 @@ import {
   logout,
 } from "../services/api";
 
-// Get the user's role safely from the API response.
+// Safely retrieve the user's role from the API response.
 function getRoleName(user) {
   const role = user?.role;
 
@@ -33,66 +33,81 @@ function ProtectedRoute({ children, allowedRole }) {
   const [user, setUser] = useState(null);
 
   useEffect(() => {
-  let isMounted = true;
-  let heartbeatInterval;
+    let isMounted = true;
+    let heartbeatInterval;
 
-  const verifyAuthentication = async () => {
-    const token = getToken();
+    const verifyAuthentication = async () => {
+      const token = getToken();
 
-    if (!token) {
-      if (isMounted) {
-        setUser(null);
-        setLoading(false);
+      // No token means the visitor is not authenticated.
+      if (!token) {
+        if (isMounted) {
+          setUser(null);
+          setLoading(false);
+        }
+
+        return;
       }
-      return;
-    }
 
-    try {
-      const currentUser = await getCurrentUser();
+      try {
+        // Verify the token and retrieve the current user.
+        const currentUser = await getCurrentUser();
 
-      if (!isMounted) return;
+        if (!isMounted) return;
 
-      setUser(currentUser);
+        setUser(currentUser);
 
-      // Record activity immediately.
-      sendHeartbeat().catch((error) => {
-        console.error("Initial heartbeat failed:", error.message);
-      });
-
-      // Record activity every 60 seconds.
-      heartbeatInterval = setInterval(() => {
+        // Record user activity immediately.
         sendHeartbeat().catch((error) => {
-          console.error("Heartbeat failed:", error.message);
+          console.error(
+            "Initial heartbeat failed:",
+            error.message
+          );
         });
-      }, 60 * 1000);
 
-    } catch (error) {
-      console.error("Authentication verification failed:", error.message);
+        // Continue recording activity every 60 seconds.
+        heartbeatInterval = setInterval(() => {
+          sendHeartbeat().catch((error) => {
+            console.error(
+              "Heartbeat failed:",
+              error.message
+            );
+          });
+        }, 60 * 1000);
 
-      logout();
+      } catch (error) {
+        console.error(
+          "Authentication verification failed:",
+          error.message
+        );
 
-      if (isMounted) {
-        setUser(null);
+        // Clear invalid authentication information.
+        logout();
+
+        if (isMounted) {
+          setUser(null);
+        }
+
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
       }
-    } finally {
-      if (isMounted) {
-        setLoading(false);
+    };
+
+    verifyAuthentication();
+
+    // Clean up the heartbeat interval when the route unmounts.
+    return () => {
+      isMounted = false;
+
+      if (heartbeatInterval) {
+        clearInterval(heartbeatInterval);
       }
-    }
-  };
+    };
+  }, []);
 
-  verifyAuthentication();
-
-  return () => {
-    isMounted = false;
-
-    if (heartbeatInterval) {
-      clearInterval(heartbeatInterval);
-    }
-  };
-}, []);
-
-  // Display a loading screen while authentication is checked.
+  // Show loading while authentication is being verified.
   if (loading) {
     return (
       <div className="protected-route-loading">
@@ -101,29 +116,40 @@ function ProtectedRoute({ children, allowedRole }) {
     );
   }
 
-  // Redirect unauthenticated users to login.
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  // Verify the user's role.
-  const userRole = getRoleName(user);
+  // Determine which role is required for this route.
   const requiredRole =
     typeof allowedRole === "string"
       ? allowedRole.toLowerCase()
       : "";
 
-  if (requiredRole && userRole !== requiredRole) {
-    if (userRole === "admin") {
-      return <Navigate to="/admin" replace />;
-    }
+  // Redirect unauthenticated visitors to the correct login page.
+  if (!user) {
+    const loginPath =
+      requiredRole === "admin"
+        ? "/adminlogin"
+        : "/login";
 
-    if (userRole === "user") {
-      return <Navigate to="/user" replace />;
-    }
+    return <Navigate to={loginPath} replace />;
+  }
 
+  // Retrieve the verified role from the backend response.
+  const userRole = getRoleName(user);
+
+  // Reject accounts without a recognized role.
+  if (!["user", "admin"].includes(userRole)) {
     logout();
+
     return <Navigate to="/login" replace />;
+  }
+
+  // Prevent users from accessing administrator routes.
+  if (requiredRole === "admin" && userRole !== "admin") {
+    return <Navigate to="/user" replace />;
+  }
+
+  // Prevent administrators from accessing user routes.
+  if (requiredRole === "user" && userRole !== "user") {
+    return <Navigate to="/admin" replace />;
   }
 
   // Authentication and role verification passed.

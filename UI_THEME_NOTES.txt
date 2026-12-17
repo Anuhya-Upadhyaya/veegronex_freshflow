@@ -1,0 +1,15 @@
+FreshFlow UI theme update
+
+This archive is the full project source based on the latest ZIP supplied in the conversation.
+The visual update adds src/theme.css and imports it from src/main.jsx.
+No React component files, page content, API service logic, routes, backend code, or database files were intentionally changed.
+
+Palette anchors: #020305, #000000, #FFFFFF. Supporting lavender and purple shades are used for hierarchy, highlights, surfaces, and gradients so the UI does not become monochrome.
+
+To run locally:
+1. Open this project folder in your usual terminal.
+2. Run npm install in the project root.
+3. Start the frontend with npm run dev.
+4. Start the backend using your existing backend setup.
+
+The archive omits node_modules, .git, dist, virtual environments, and Python cache files. These are generated/local environment folders and should be recreated or retained from your existing installation.

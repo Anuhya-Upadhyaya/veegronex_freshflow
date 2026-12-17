@@ -1,0 +1,118 @@
+name: FreshFlow automated testing
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/freshflow-tests.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/freshflow-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-service:
+    name: Unit and service tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: sqlite+pysqlite:///:memory:
+      JWT_SECRET_KEY: testing-only-secret-change-me-32-bytes-minimum
+      DEBUG: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install -r requirements-testing.txt
+      - name: Run unit and service tests with coverage
+        run: pytest tests/unit tests/service -v --cov=app --cov-report=term-missing --junitxml=unit-service-results.xml
+      - name: Run BDD scenarios
+        run: behave features --junit --format progress
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-service-bdd-results
+          path: |
+            backend/unit-service-results.xml
+            backend/reports/
+          if-no-files-found: ignore
+
+  pact-contract:
+    name: Pact consumer contract test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: sqlite+pysqlite:///:memory:
+      JWT_SECRET_KEY: testing-only-secret-change-me-32-bytes-minimum
+      DEBUG: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install -r requirements-testing.txt
+      - name: Generate and test consumer contract
+        run: pytest tests/contract -v --junitxml=pact-results.xml
+      - name: Upload generated Pact contract and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pact-contract-and-results
+          path: |
+            backend/pacts/*.json
+            backend/pact-results.xml
+          if-no-files-found: ignore
+
+  postgres-integration:
+    name: PostgreSQL Testcontainers integration test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: sqlite+pysqlite:///:memory:
+      JWT_SECRET_KEY: testing-only-secret-change-me-32-bytes-minimum
+      DEBUG: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install -r requirements-testing.txt
+      - name: Check Docker availability
+        run: docker version
+      - name: Run PostgreSQL integration tests with Testcontainers
+        run: pytest tests/integration -v --junitxml=integration-results.xml
+      - name: Upload integration results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgres-integration-results
+          path: backend/integration-results.xml
+          if-no-files-found: ignore

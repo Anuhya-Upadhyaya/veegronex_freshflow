@@ -6,16 +6,13 @@ import {
   getAllUsers,
   approveUser,
   deleteUser,
-  getEntrySummary,
   getOnlineUsersCount,
   getUserPriceEntries,
   logout,
-  logoutUser,
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
 } from "../services/api";
-import FreshFlowChatbot from "../components/FreshFlowChatbot";
 
 const styles = `
   * { box-sizing: border-box; }
@@ -26,117 +23,6 @@ const styles = `
     background: #f5f7f4;
     color: #243328;
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  }
-
-  .admin-sidebar {
-    width: 250px;
-    flex-shrink: 0;
-    background: #173d2b;
-    color: white;
-    padding: 26px 18px;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .admin-brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 0 10px 25px;
-    border-bottom: 1px solid #ffffff25;
-  }
-
-  .admin-brand-logo {
-    width: 44px;
-    height: 44px;
-    display: grid;
-    place-items: center;
-    border-radius: 13px;
-    background: #e4efe2;
-    color: #173d2b;
-    font-weight: 800;
-    font-size: 17px;
-  }
-
-  .admin-brand h2 { margin: 0; font-size: 16px; }
-
-  .admin-brand p {
-    margin: 5px 0 0;
-    font-size: 10px;
-    letter-spacing: 1.2px;
-    color: #c5d9ca;
-  }
-
-  .admin-nav-label {
-    margin: 27px 10px 12px;
-    color: #a9c1af;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 1.5px;
-  }
-
-  .admin-nav-button {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 13px 14px;
-    margin: 3px 0;
-    border: 0;
-    border-radius: 10px;
-    text-align: left;
-    color: #dce9df;
-    background: transparent;
-    font-size: 13px;
-    cursor: pointer;
-  }
-
-  .admin-nav-button.active,
-  .admin-nav-button:hover {
-    color: white;
-    background: #ffffff20;
-  }
-
-  .admin-nav-icon {
-    width: 20px;
-    text-align: center;
-    font-size: 17px;
-  }
-
-  .admin-sidebar-bottom {
-    margin-top: auto;
-    padding: 20px 8px 0;
-  }
-
-  .admin-sidebar-note {
-    padding: 14px;
-    border-radius: 12px;
-    background: #ffffff12;
-    font-size: 11px;
-    line-height: 1.6;
-    color: #d4e2d7;
-  }
-
-  .admin-sidebar-note strong {
-    display: block;
-    margin-bottom: 4px;
-    color: white;
-  }
-
-  .admin-logout {
-    width: 100%;
-    margin-top: 15px;
-    padding: 11px;
-    border: 1px solid #ffffff35;
-    border-radius: 9px;
-    background: transparent;
-    color: white;
-    cursor: pointer;
-  }
-
-  .admin-logout:disabled {
-    opacity: .6;
-    cursor: wait;
   }
 
   .admin-main {
@@ -172,6 +58,11 @@ const styles = `
     color: #7b857c;
   }
 
+  .admin-last-updated {
+    color: #899389;
+    font-size: 11px;
+  }
+
   .admin-profile {
     display: flex;
     align-items: center;
@@ -182,7 +73,8 @@ const styles = `
     background: white;
     max-width: 280px;
   }
-    .admin-notification-wrapper {
+
+  .admin-notification-wrapper {
     position: relative;
   }
 
@@ -733,13 +625,6 @@ const styles = `
     color: #385440;
   }
 
-  @media (max-width: 640px) {
-    .admin-detail-backdrop { padding: 10px; }
-    .admin-detail-header,
-    .admin-detail-content { padding: 18px; }
-    .admin-detail-grid { grid-template-columns: 1fr; }
-  }
-
   @media (max-width: 1100px) {
     .admin-main { padding: 25px 22px; }
     .admin-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -751,18 +636,6 @@ const styles = `
   }
 
   @media (max-width: 720px) {
-    .admin-dashboard { flex-direction: column; }
-    .admin-sidebar { width: auto; padding: 16px; }
-    .admin-brand { padding-bottom: 15px; }
-    .admin-nav-label { margin-top: 17px; }
-    .admin-sidebar .admin-nav-button {
-      width: auto;
-      display: inline-flex;
-      margin-right: 5px;
-    }
-    .admin-sidebar-bottom { padding-top: 12px; }
-    .admin-sidebar-note { display: none; }
-    .admin-logout { margin-top: 10px; }
     .admin-main { padding: 23px 14px; }
     .admin-topbar {
       align-items: flex-start;
@@ -776,6 +649,13 @@ const styles = `
     .admin-search { flex: 1; width: auto; }
     .admin-footer { flex-direction: column; }
   }
+
+  @media (max-width: 640px) {
+    .admin-detail-backdrop { padding: 10px; }
+    .admin-detail-header,
+    .admin-detail-content { padding: 18px; }
+    .admin-detail-grid { grid-template-columns: 1fr; }
+  }
 `;
 
 const normalizeStatus = (status) =>
@@ -785,19 +665,6 @@ const normalizeUser = (user) => ({
   ...user,
   status: normalizeStatus(user.status),
 });
-
-const formatDate = (value) => {
-  if (!value) return "—";
-
-  const date = new Date(value);
-
-  return Number.isNaN(date.getTime())
-    ? String(value)
-    : date.toLocaleString("en-IN", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
-};
 
 const formatDateTime = (value) => {
   if (!value) return "—";
@@ -845,25 +712,28 @@ function AdminPage() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
   const [approvingId, setApprovingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+
   const [selectedUser, setSelectedUser] = useState(null);
-  const [totalEntries, setTotalEntries] = useState(0);
-  const [onlineUsers, setOnlineUsers] = useState(0);
-  const [lastUpdated, setLastUpdated] = useState(null);
   const [selectedEntries, setSelectedEntries] = useState([]);
   const [entriesLoading, setEntriesLoading] = useState(false);
   const [entriesError, setEntriesError] = useState("");
+
+  const [onlineUsers, setOnlineUsers] = useState(0);
+  const [lastUpdated, setLastUpdated] = useState(null);
+
   const [adminNotifications, setAdminNotifications] = useState([]);
   const [adminUnreadCount, setAdminUnreadCount] = useState(0);
   const [showNotifications, setShowNotifications] = useState(false);
 
-  // Load the main admin dashboard.
+  // Load the administrator and portal-user records.
   const loadDashboard = useCallback(
     async ({ initial = false } = {}) => {
       if (initial) {
@@ -873,10 +743,9 @@ function AdminPage() {
       }
 
       try {
-        const [currentAdmin, userList, entrySummary] = await Promise.all([
+        const [currentAdmin, userList] = await Promise.all([
           getCurrentUser(),
           getAllUsers(),
-          getEntrySummary(),
         ]);
 
         if (getRoleName(currentAdmin) !== "admin") {
@@ -893,7 +762,6 @@ function AdminPage() {
             : []
         );
 
-        setTotalEntries(Number(entrySummary?.total_entries ?? 0));
         setLastUpdated(new Date());
         setErrorMessage("");
       } catch (error) {
@@ -924,12 +792,11 @@ function AdminPage() {
     [navigate]
   );
 
-  // Load dashboard data when the Admin page opens.
   useEffect(() => {
     loadDashboard({ initial: true });
   }, [loadDashboard]);
 
-  // Refresh the online-user count immediately and every 60 seconds.
+  // Refresh the online-user count every 60 seconds.
   useEffect(() => {
     let isMounted = true;
 
@@ -955,41 +822,40 @@ function AdminPage() {
     };
   }, []);
 
-  // Load and periodically refresh Admin notifications.
-useEffect(() => {
-  let isMounted = true;
+  // Load and periodically refresh administrator notifications.
+  useEffect(() => {
+    let isMounted = true;
 
-  const loadNotifications = async () => {
-    try {
-      const notices = await getNotifications();
+    const loadNotifications = async () => {
+      try {
+        const notices = await getNotifications();
 
-      if (!isMounted) return;
+        if (!isMounted) return;
 
-      const notificationList = Array.isArray(notices)
-        ? notices
-        : [];
+        const notificationList = Array.isArray(notices)
+          ? notices
+          : [];
 
-      setAdminNotifications(notificationList);
+        setAdminNotifications(notificationList);
 
-      setAdminUnreadCount(
-        notificationList.filter((item) => !item.is_read).length
-      );
-    } catch (error) {
-      console.error("Unable to load admin notifications:", error);
-    }
-  };
+        setAdminUnreadCount(
+          notificationList.filter((item) => !item.is_read).length
+        );
+      } catch (error) {
+        console.error("Unable to load admin notifications:", error);
+      }
+    };
 
-  loadNotifications();
+    loadNotifications();
 
-  const interval = setInterval(loadNotifications, 15000);
+    const interval = setInterval(loadNotifications, 15000);
 
-  return () => {
-    isMounted = false;
-    clearInterval(interval);
-  };
-}, []);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, []);
 
-  // Mark one notification as read.
   const markAdminNoticeRead = async (id) => {
     try {
       await markNotificationRead(id);
@@ -1006,7 +872,6 @@ useEffect(() => {
     }
   };
 
-  // Mark all notifications as read.
   const markAllAdminNoticesRead = async () => {
     try {
       await markAllNotificationsRead();
@@ -1021,7 +886,7 @@ useEffect(() => {
     }
   };
 
-  // Load the selected user's profile and price entries.
+  // Load a selected user's profile and price entries.
   const openUserDetails = async (user) => {
     setSelectedUser(user);
     setSelectedEntries([]);
@@ -1043,13 +908,13 @@ useEffect(() => {
     }
   };
 
-  // Exclude administrators from the portal-user table.
+  // Keep administrator accounts out of the portal-user table.
   const portalUsers = useMemo(
     () => users.filter((user) => getRoleName(user) !== "admin"),
     [users]
   );
 
-  // Calculate registered-user and account-status totals.
+  // Registered users and account-status counts.
   const userStats = useMemo(() => {
     const statuses = portalUsers.map((user) =>
       normalizeStatus(user.status)
@@ -1062,7 +927,6 @@ useEffect(() => {
     };
   }, [portalUsers]);
 
-  // Filter and search portal users.
   const filteredUsers = useMemo(() => {
     const term = search.trim().toLowerCase();
 
@@ -1098,14 +962,14 @@ useEffect(() => {
     });
   }, [portalUsers, filter, search]);
 
-  // Approve a pending account.
   const handleApprove = async (user) => {
     const userId = user.id;
 
     if (
       !userId ||
       normalizeStatus(user.status) !== "pending" ||
-      approvingId !== null
+      approvingId !== null ||
+      deletingId !== null
     ) {
       return;
     }
@@ -1139,7 +1003,6 @@ useEffect(() => {
     }
   };
 
-  // Permanently remove a user account.
   const handleDelete = async (user) => {
     const userId = user?.id;
 
@@ -1186,37 +1049,11 @@ useEffect(() => {
     }
   };
 
-  // Revoke the backend session and clear local authentication.
-  const handleLogout = async () => {
-    if (loggingOut) return;
-
-    setLoggingOut(true);
-
-    try {
-      await logoutUser();
-    } catch (error) {
-      console.error("Backend logout failed:", error);
-    } finally {
-      logout();
-      navigate("/login", { replace: true });
-    }
-  };
-
-  // Navigate to the user table and apply the requested filter.
-  const scrollToUsers = (nextFilter) => {
-    setFilter(nextFilter);
-
-    document
-      .getElementById("admin-user-management")
-      ?.scrollIntoView({ behavior: "smooth" });
-  };
-
   return (
     <>
       <style>{styles}</style>
 
       <div className="admin-dashboard">
-
         <main className="admin-main">
           <header className="admin-topbar">
             <div>
@@ -1240,125 +1077,130 @@ useEffect(() => {
             </div>
 
             <div
-  style={{
-    display: "flex",
-    alignItems: "center",
-    gap: 14,
-  }}
->
-  <div className="admin-notification-wrapper">
-    <button
-      type="button"
-      className="admin-notification-bell"
-      aria-label={`Notifications, ${adminUnreadCount} unread`}
-      aria-expanded={showNotifications}
-      onClick={() => setShowNotifications((previous) => !previous)}
-    >
-      ♧
-
-      {adminUnreadCount > 0 && (
-        <span className="admin-notification-badge">
-          {adminUnreadCount > 99 ? "99+" : adminUnreadCount}
-        </span>
-      )}
-    </button>
-
-    {showNotifications && (
-      <div className="admin-notification-dropdown">
-        <div
-          style={{
-            padding: 15,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            borderBottom: "1px solid #edf1eb",
-          }}
-        >
-          <strong>Notifications</strong>
-
-          {adminUnreadCount > 0 && (
-            <button
-              type="button"
-              onClick={markAllAdminNoticesRead}
               style={{
-                border: 0,
-                background: "transparent",
-                color: "#28573a",
-                cursor: "pointer",
-                fontSize: 11,
-                fontWeight: 700,
+                display: "flex",
+                alignItems: "center",
+                gap: 14,
               }}
             >
-              Mark all read
-            </button>
-          )}
-        </div>
+              <div className="admin-notification-wrapper">
+                <button
+                  type="button"
+                  className="admin-notification-bell"
+                  aria-label={`Notifications, ${adminUnreadCount} unread`}
+                  aria-expanded={showNotifications}
+                  onClick={() =>
+                    setShowNotifications((previous) => !previous)
+                  }
+                >
+                  ♧
 
-        {adminNotifications.length === 0 ? (
-          <div className="admin-notification-empty">
-            No notifications yet.
-          </div>
-        ) : (
-          adminNotifications.map((notice) => (
-            <div
-              key={notice.id}
-              className={`admin-notification-item ${
-                notice.is_read ? "" : "unread"
-              }`}
-              onClick={() => {
-                if (!notice.is_read) {
-                  markAdminNoticeRead(notice.id);
-                }
-              }}
-            >
-              <strong style={{ fontSize: 13 }}>
-                {notice.title}
-              </strong>
+                  {adminUnreadCount > 0 && (
+                    <span className="admin-notification-badge">
+                      {adminUnreadCount > 99 ? "99+" : adminUnreadCount}
+                    </span>
+                  )}
+                </button>
 
-              <p>{notice.message}</p>
+                {showNotifications && (
+                  <div className="admin-notification-dropdown">
+                    <div
+                      style={{
+                        padding: 15,
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        borderBottom: "1px solid #edf1eb",
+                      }}
+                    >
+                      <strong>Notifications</strong>
 
-              <small style={{ color: "#89938a", fontSize: 10 }}>
-                {formatDateTime(notice.created_at)}
-                {notice.is_read ? " · Read" : " · Unread"}
-              </small>
+                      {adminUnreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllAdminNoticesRead}
+                          style={{
+                            border: 0,
+                            background: "transparent",
+                            color: "#28573a",
+                            cursor: "pointer",
+                            fontSize: 11,
+                            fontWeight: 700,
+                          }}
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+
+                    {adminNotifications.length === 0 ? (
+                      <div className="admin-notification-empty">
+                        No notifications yet.
+                      </div>
+                    ) : (
+                      adminNotifications.map((notice) => (
+                        <div
+                          key={notice.id}
+                          className={`admin-notification-item ${
+                            notice.is_read ? "" : "unread"
+                          }`}
+                          onClick={() => {
+                            if (!notice.is_read) {
+                              markAdminNoticeRead(notice.id);
+                            }
+                          }}
+                        >
+                          <strong style={{ fontSize: 13 }}>
+                            {notice.title}
+                          </strong>
+
+                          <p>{notice.message}</p>
+
+                          <small
+                            style={{
+                              color: "#89938a",
+                              fontSize: 10,
+                            }}
+                          >
+                            {formatDateTime(notice.created_at)}
+                            {notice.is_read ? " · Read" : " · Unread"}
+                          </small>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="admin-profile">
+                <div className="admin-avatar">
+                  {getInitials(admin?.full_name || admin?.username)}
+                </div>
+
+                <div>
+                  <div className="admin-profile-name">
+                    {admin?.full_name ||
+                      admin?.username ||
+                      "Administrator"}
+                  </div>
+
+                  <div className="admin-profile-role">
+                    {admin?.email || "Administrator account"}
+                  </div>
+                </div>
+              </div>
             </div>
-          ))
-        )}
-      </div>
-    )}
-  </div>
-
-  <div className="admin-profile">
-    <div className="admin-avatar">
-      {getInitials(admin?.full_name || admin?.username)}
-    </div>
-
-    <div>
-      <div className="admin-profile-name">
-        {admin?.full_name || admin?.username || "Administrator"}
-      </div>
-
-      <div className="admin-profile-role">
-        {admin?.email || "Administrator account"}
-      </div>
-    </div>
-  </div>
-</div>
           </header>
 
-          
           {/* Dashboard summary cards */}
           <section
             className="admin-stat-grid"
             aria-label="User management summary"
           >
-            {/* Total Registered Users */}
             <article className="admin-stat-card">
               <div className="admin-stat-top">
                 <span className="admin-stat-icon">♙</span>
-                <span className="admin-stat-label">
-                  Total Users
-                </span>
+                <span className="admin-stat-label">Total Users</span>
               </div>
 
               <div className="admin-stat-number">
@@ -1370,13 +1212,10 @@ useEffect(() => {
               </div>
             </article>
 
-            {/* Pending Users */}
             <article className="admin-stat-card">
               <div className="admin-stat-top">
                 <span className="admin-stat-icon">◷</span>
-                <span className="admin-stat-label">
-                  Total Pending
-                </span>
+                <span className="admin-stat-label">Total Pending</span>
               </div>
 
               <div className="admin-stat-number">
@@ -1388,13 +1227,10 @@ useEffect(() => {
               </div>
             </article>
 
-            {/* Approved Users */}
             <article className="admin-stat-card">
               <div className="admin-stat-top">
                 <span className="admin-stat-icon">✓</span>
-                <span className="admin-stat-label">
-                  Total Approved
-                </span>
+                <span className="admin-stat-label">Total Approved</span>
               </div>
 
               <div className="admin-stat-number">
@@ -1406,13 +1242,10 @@ useEffect(() => {
               </div>
             </article>
 
-            {/* Currently Active Users */}
             <article className="admin-stat-card">
               <div className="admin-stat-top">
                 <span className="admin-stat-icon">●</span>
-                <span className="admin-stat-label">
-                  Total Active
-                </span>
+                <span className="admin-stat-label">Total Active</span>
               </div>
 
               <div className="admin-stat-number">
@@ -1424,7 +1257,6 @@ useEffect(() => {
               </div>
             </article>
           </section>
-
 
           {/* User management table */}
           <section
@@ -1546,7 +1378,9 @@ useEffect(() => {
                                   type="button"
                                   className="admin-user-name-button"
                                   onClick={() => openUserDetails(user)}
-                                  aria-label={`View details for ${user.full_name || user.username || "user"}`}
+                                  aria-label={`View details for ${
+                                    user.full_name || user.username || "user"
+                                  }`}
                                 >
                                   {user.full_name || "—"}
                                 </button>
@@ -1606,9 +1440,7 @@ useEffect(() => {
                                   ✓ Approved
                                 </span>
                               ) : (
-                                <span style={{ color: "#899389" }}>
-                                  —
-                                </span>
+                                <span style={{ color: "#899389" }}>—</span>
                               )}
 
                               <button
@@ -1619,7 +1451,9 @@ useEffect(() => {
                                   deletingId !== null ||
                                   approvingId !== null
                                 }
-                                aria-label={`Remove ${user.full_name || user.username || "user"}`}
+                                aria-label={`Remove ${
+                                  user.full_name || user.username || "user"
+                                }`}
                               >
                                 {deletingId === user.id
                                   ? "Removing..."
@@ -1715,8 +1549,14 @@ useEffect(() => {
                           "Multi-factor authentication",
                           selectedUser.mfa_enabled ? "Enabled" : "Disabled",
                         ],
-                        ["Registered on", formatDate(selectedUser.created_at)],
-                        ["Approved on", formatDate(selectedUser.approved_at)],
+                        [
+                          "Registered on",
+                          formatDateTime(selectedUser.created_at),
+                        ],
+                        [
+                          "Approved on",
+                          formatDateTime(selectedUser.approved_at),
+                        ],
                         [
                           "Approved by admin ID",
                           selectedUser.approved_by ?? "—",
@@ -1833,14 +1673,13 @@ useEffect(() => {
               </section>
             </div>
           )}
+
           <footer className="admin-footer">
             <span>Veegronex FreshFlow · Administration</span>
             <span>Account information supplied by the API</span>
           </footer>
         </main>
       </div>
-
-      <FreshFlowChatbot />
     </>
   );
 }

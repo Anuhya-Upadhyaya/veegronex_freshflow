@@ -1,14 +1,14 @@
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from pathlib import Path
 
-from app.api.routes.admin import router as admin_router
-from app.api.routes.auth import router as auth_router
-from app.api.routes.entries import router as entries_router
-from app.api.routes.vegetables import router as vegetables_router
-from app.api.routes.chat import router as chat_router
-from app.api.routes.customers import router as customers_router
-from app.api.routes.notifications import router as notifications_router
+from fastapi import FastAPI, Request
+
+from app.api.v1.routes.admin import router as admin_router
+from app.api.v1.routes.auth import router as auth_router
+from app.api.v1.routes.entries import router as entries_router
+from app.api.v1.routes.vegetables import router as vegetables_router
+from app.api.v1.routes.customers import router as customers_router
+from app.api.v1.routes.notifications import router as notifications_router
 
 from app.core.config import settings
 
@@ -24,15 +24,25 @@ api = FastAPI(
 
 
 # ==========================================
-# ROOT
+# PREVENT STALE FRONTEND HTML CACHING
 # ==========================================
 
-@api.get("/")
-def root():
-    return {
-        "message": "Veegronex FreshFlow API is running",
-        "version": settings.APP_VERSION,
-    }
+@api.middleware("http")
+async def prevent_html_cache(request: Request, call_next):
+    response = await call_next(request)
+
+    content_type = response.headers.get("content-type", "")
+
+    # Always fetch the latest HTML document.
+    # Hashed JS/CSS assets can retain their normal caching behavior.
+    if "text/html" in content_type.lower():
+        response.headers["Cache-Control"] = (
+            "no-cache, no-store, must-revalidate"
+        )
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+
+    return response
 
 
 # ==========================================
@@ -50,57 +60,30 @@ def health_check():
 # API ROUTES
 # ==========================================
 
-api.include_router(
-    auth_router,
-    prefix="/api/v1",
-)
+api.include_router(auth_router, prefix="/api/v1")
+api.include_router(admin_router, prefix="/api/v1")
+api.include_router(entries_router, prefix="/api/v1")
+api.include_router(vegetables_router, prefix="/api/v1")
+api.include_router(customers_router, prefix="/api/v1")
+api.include_router(notifications_router, prefix="/api/v1")
 
-api.include_router(
-    admin_router,
-    prefix="/api/v1",
-)
 
-api.include_router(
-    entries_router,
-    prefix="/api/v1",
-)
+# ==========================================
+# FRONTEND — PRODUCTION DEPLOYMENT
+# ==========================================
 
-api.include_router(
-    vegetables_router,
-    prefix="/api/v1",
-)
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-api.include_router(
-    chat_router,
-    prefix="/api/v1",
-)
-
-api.include_router(
-    customers_router,
-    prefix="/api/v1",
-)
-
-api.include_router(
-    notifications_router,
-    prefix="/api/v1",
+api.frontend(
+    "/",
+    directory=str(PROJECT_ROOT / "dist"),
+    fallback="index.html",
+    check_dir=False,
 )
 
 
 # ==========================================
-# CORS CONFIGURATION
-# Wrap the complete application so that CORS
-# headers are also applied to error responses.
+# APPLICATION ENTRY POINT
 # ==========================================
 
-app = CORSMiddleware(
-    app=api,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:5174",
-        "http://127.0.0.1:5174",
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app = api

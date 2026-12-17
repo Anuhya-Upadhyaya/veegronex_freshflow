@@ -26,3 +26,5 @@ dist/
 
 # Logs
 *.log
+# Local secrets (never commit or deploy)
+backend/.env

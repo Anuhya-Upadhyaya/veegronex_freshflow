@@ -1,6 +1,5 @@
-import logging
 
-logger = logging.getLogger(__name__)
+import logging
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -10,37 +9,61 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.db.session import get_db
+from app.models.correction_request import PriceCorrectionRequest
 from app.models.price_entry import PriceEntry
 from app.models.user import User
 from app.models.vegetable import Vegetable
-from app.models.correction_request import PriceCorrectionRequest
-from app.schemas.price_entry import PriceEntryCreate, PriceEntryResponse, PriceCorrectionCreate
+from app.schemas.price_entry import (
+    PriceCorrectionCreate,
+    PriceEntryCreate,
+    PriceEntryResponse,
+)
 from app.services.notifications import notify_admins, send_admin_email
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/entries", tags=["Vegetable Price Entries"])
 
 
-@router.post("", response_model=PriceEntryResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=PriceEntryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 def create_price_entry(
     payload: PriceEntryCreate,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Create an entry with server-generated timestamp and submitter-name snapshot."""
+
     vegetable = db.scalar(
         select(Vegetable).where(
             Vegetable.name == payload.vegetable,
             Vegetable.is_active.is_(True),
         )
     )
+
     if vegetable is None:
-        raise HTTPException(status_code=422, detail="Choose a vegetable currently enabled by the administrator")
+        raise HTTPException(
+            status_code=422,
+            detail="Choose a vegetable currently enabled by the administrator",
+        )
+
     if payload.unit != vegetable.unit:
-        raise HTTPException(status_code=422, detail=f"Use the configured unit: {vegetable.unit}")
+        raise HTTPException(
+            status_code=422,
+            detail=f"Use the configured unit: {vegetable.unit}",
+        )
+
     if payload.price <= 0:
-        raise HTTPException(status_code=422, detail="Price must be greater than zero")
+        raise HTTPException(
+            status_code=422,
+            detail="Price must be greater than zero",
+        )
 
     now = datetime.now(timezone.utc)
+
     entry = PriceEntry(
         user_id=current_user.id,
         submitter_name=current_user.full_name or current_user.username,
@@ -51,13 +74,16 @@ def create_price_entry(
         created_at=now,
         notes=(payload.notes or "").strip() or None,
     )
+
     db.add(entry)
+
     try:
         db.commit()
         db.refresh(entry)
     except Exception:
         db.rollback()
         raise
+
     return entry
 
 
@@ -67,11 +93,16 @@ def list_my_price_entries(
     db: Session = Depends(get_db),
 ):
     """Return the authenticated user's complete saved entry history."""
+
     statement = (
         select(PriceEntry)
         .where(PriceEntry.user_id == current_user.id)
-        .order_by(PriceEntry.created_at.desc(), PriceEntry.id.desc())
+        .order_by(
+            PriceEntry.created_at.desc(),
+            PriceEntry.id.desc(),
+        )
     )
+
     return list(db.scalars(statement).all())
 
 
@@ -89,6 +120,7 @@ def get_my_price_trends(
     Approved corrections are reflected automatically because the
     query uses the current PriceEntry records.
     """
+
     vegetable_name = vegetable.strip()
 
     if not vegetable_name:
@@ -128,7 +160,11 @@ def get_my_price_trends(
         for row in rows
     ]
 
-def _correction_payload(request: PriceCorrectionRequest, entry: PriceEntry) -> dict:
+
+def _correction_payload(
+    request: PriceCorrectionRequest,
+    entry: PriceEntry,
+) -> dict:
     return {
         "id": request.id,
         "entry_id": request.entry_id,
@@ -149,8 +185,10 @@ def _correction_payload(request: PriceCorrectionRequest, entry: PriceEntry) -> d
     }
 
 
-
-@router.post("/{entry_id}/correction-requests", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{entry_id}/correction-requests",
+    status_code=status.HTTP_201_CREATED,
+)
 def create_correction_request(
     entry_id: int,
     payload: PriceCorrectionCreate,
@@ -243,7 +281,6 @@ def create_correction_request(
             correction_request.id,
         )
 
-    # Send the admin email immediately after saving the request.
     email_body = f"""
 A new vegetable price correction request has been submitted.
 
@@ -266,8 +303,9 @@ Status: Pending admin review
 Please open the FreshFlow Admin Dashboard to review this request.
 """
 
+    # Pass the database session so the service can find all approved admins.
     try:
-        send_admin_email(title, email_body)
+        send_admin_email(db, title, email_body)
     except Exception as exc:
         logger.exception(
             "Correction request %s was saved, but admin email delivery failed",
@@ -291,10 +329,21 @@ def list_my_correction_requests(
     db: Session = Depends(get_db),
 ):
     """Return correction requests created by the authenticated user."""
+
     rows = db.execute(
         select(PriceCorrectionRequest, PriceEntry)
-        .join(PriceEntry, PriceEntry.id == PriceCorrectionRequest.entry_id)
+        .join(
+            PriceEntry,
+            PriceEntry.id == PriceCorrectionRequest.entry_id,
+        )
         .where(PriceCorrectionRequest.user_id == current_user.id)
-        .order_by(PriceCorrectionRequest.created_at.desc(), PriceCorrectionRequest.id.desc())
+        .order_by(
+            PriceCorrectionRequest.created_at.desc(),
+            PriceCorrectionRequest.id.desc(),
+        )
     ).all()
-    return [_correction_payload(request, entry) for request, entry in rows]
+
+    return [
+        _correction_payload(request, entry)
+        for request, entry in rows
+    ]

@@ -36,6 +36,7 @@ const features = [
 function LandingPage() {
   return (
     <main className="landing-page">
+      {/* NAVIGATION */}
       <header className="landing-nav">
         <Link className="landing-brand" to="/" aria-label="Veegronex home">
           <span className="brand-mark">V</span>
@@ -52,11 +53,15 @@ function LandingPage() {
           <a href="#workflow">How it works</a>
         </nav>
 
-        <Link className="landing-login" to="/login">
-          Login <span aria-hidden="true">↗</span>
-        </Link>
+        {/* USER LOGIN ONLY */}
+        <div className="landing-auth-links">
+          <Link className="landing-login" to="/login">
+            User Login <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
       </header>
 
+      {/* HERO SECTION */}
       <section className="landing-hero">
         <div className="hero-glow hero-glow-one" />
         <div className="hero-glow hero-glow-two" />
@@ -83,6 +88,7 @@ function LandingPage() {
             <Link className="button-primary" to="/login">
               Enter FreshFlow <span aria-hidden="true">→</span>
             </Link>
+
             <a className="button-secondary" href="#about">
               Discover our platform
             </a>
@@ -94,7 +100,11 @@ function LandingPage() {
           </div>
         </div>
 
-        <div className="hero-visual" aria-label="Illustration of price analytics">
+        {/* HERO VISUAL */}
+        <div
+          className="hero-visual"
+          aria-label="Illustration of price analytics"
+        >
           <div className="orbit orbit-one" />
           <div className="orbit orbit-two" />
 
@@ -109,7 +119,10 @@ function LandingPage() {
               <span className="live-label">LIVE UI</span>
             </div>
 
-            <div className="price-card-title">Vegetable price trends</div>
+            <div className="price-card-title">
+              Vegetable price trends
+            </div>
+
             <div className="chart-caption">
               Illustrative trend visualization
             </div>
@@ -121,15 +134,31 @@ function LandingPage() {
               aria-label="Decorative rising and falling trend line"
             >
               <defs>
-                <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#9ee8a8" stopOpacity=".38" />
-                  <stop offset="100%" stopColor="#9ee8a8" stopOpacity="0" />
+                <linearGradient
+                  id="chartFill"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor="#9ee8a8"
+                    stopOpacity=".38"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="#9ee8a8"
+                    stopOpacity="0"
+                  />
                 </linearGradient>
               </defs>
+
               <path
                 d="M0 100 C30 90 35 105 60 78 S100 85 125 58 S165 70 190 43 S235 58 260 30 S310 42 340 12 L340 130 L0 130 Z"
                 fill="url(#chartFill)"
               />
+
               <path
                 className="chart-line"
                 d="M0 100 C30 90 35 105 60 78 S100 85 125 58 S165 70 190 43 S235 58 260 30 S310 42 340 12"
@@ -138,21 +167,26 @@ function LandingPage() {
                 strokeWidth="3"
                 strokeLinecap="round"
               />
+
               <circle cx="260" cy="30" r="5" fill="#d7f5c8" />
             </svg>
 
             <div className="chart-legend">
-              <span><i /> Price movement</span>
+              <span>
+                <i /> Price movement
+              </span>
               <span>Demo visual</span>
             </div>
           </div>
 
           <div className="price-card price-card-small">
             <span className="small-card-icon">🥦</span>
+
             <div>
               <strong>Price tracking</strong>
               <small>Daily entries in one place</small>
             </div>
+
             <span className="small-card-arrow">↗</span>
           </div>
 
@@ -168,13 +202,16 @@ function LandingPage() {
         </a>
       </section>
 
+      {/* ABOUT SECTION */}
       <section className="landing-about section-reveal" id="about">
         <div className="section-kicker">01 / ABOUT VEEGRONEX</div>
+
         <div className="about-grid">
           <h2>
             Connecting daily operations with
             <span> better visibility.</span>
           </h2>
+
           <div>
             <p>
               Veegronex Global Trade is the company context behind this
@@ -182,6 +219,7 @@ function LandingPage() {
               to help its team organize daily vegetable price information
               and make that information easier to review.
             </p>
+
             <p className="muted-copy">
               This page introduces the company and explains the purpose of
               the application. Add verified company history, services,
@@ -191,9 +229,14 @@ function LandingPage() {
         </div>
       </section>
 
-      <section className="freshflow-section section-reveal" id="freshflow">
+      {/* FRESHFLOW SECTION */}
+      <section
+        className="freshflow-section section-reveal"
+        id="freshflow"
+      >
         <div className="freshflow-orb" />
         <div className="section-kicker">02 / MEET FRESHFLOW</div>
+
         <div className="freshflow-grid">
           <div>
             <h2>
@@ -201,11 +244,13 @@ function LandingPage() {
               <br />
               <span>organized in one place.</span>
             </h2>
+
             <p>
               FreshFlow is a vegetable price dashboard built to record
               daily prices, support role-based workflows, and help
               administrators review price movements.
             </p>
+
             <Link className="text-link" to="/login">
               Open the application <span>→</span>
             </Link>
@@ -223,10 +268,15 @@ function LandingPage() {
         </div>
       </section>
 
+      {/* FEATURES SECTION */}
       <section className="features-section section-reveal" id="features">
-        <div className="section-kicker">03 / WHAT THE PLATFORM DOES</div>
+        <div className="section-kicker">
+          03 / WHAT THE PLATFORM DOES
+        </div>
+
         <div className="section-heading-row">
           <h2>Built around your daily workflow.</h2>
+
           <p>
             A focused set of tools for entering, reviewing and managing
             vegetable price information.
@@ -238,8 +288,11 @@ function LandingPage() {
             <article className="feature-card" key={feature.number}>
               <div className="feature-topline">
                 <span className="feature-icon">{feature.icon}</span>
-                <span className="feature-number">{feature.number}</span>
+                <span className="feature-number">
+                  {feature.number}
+                </span>
               </div>
+
               <h3>{feature.title}</h3>
               <p>{feature.description}</p>
               <span className="feature-decoration">↗</span>
@@ -248,52 +301,80 @@ function LandingPage() {
         </div>
       </section>
 
+      {/* WORKFLOW SECTION */}
       <section className="workflow-section section-reveal" id="workflow">
         <div className="section-kicker">04 / HOW IT WORKS</div>
+
         <h2>From entry to overview.</h2>
 
         <div className="workflow-grid">
           <article>
             <span className="workflow-number">01</span>
             <h3>Sign in</h3>
-            <p>Open the login page and use your authorized account and role.</p>
+            <p>
+              Open the user login page and use your authorized
+              account credentials.
+            </p>
           </article>
+
           <article>
             <span className="workflow-number">02</span>
             <h3>Record prices</h3>
-            <p>Users enter vegetable price information through the application.</p>
+            <p>
+              Users enter vegetable price information through the
+              application.
+            </p>
           </article>
+
           <article>
             <span className="workflow-number">03</span>
             <h3>Review trends</h3>
-            <p>Administrators review recorded prices and available analytics.</p>
+            <p>
+              Administrators review recorded prices and available
+              analytics.
+            </p>
           </article>
         </div>
       </section>
 
+      {/* CALL TO ACTION */}
       <section className="landing-cta section-reveal">
         <span className="cta-sparkle">✳</span>
+
         <div className="section-kicker">READY TO GET STARTED?</div>
+
         <h2>Bring your daily price workflow into focus.</h2>
+
         <p>Sign in to access the FreshFlow application.</p>
+
         <Link className="button-primary" to="/login">
-          Login to FreshFlow <span aria-hidden="true">→</span>
+          User Login <span aria-hidden="true">→</span>
         </Link>
       </section>
 
+      {/* FOOTER */}
       <footer className="landing-footer">
         <Link className="landing-brand footer-brand" to="/">
           <span className="brand-mark">V</span>
+
           <span>
             <strong>VEEGRONEX</strong>
             <small>GLOBAL TRADE</small>
           </span>
         </Link>
+
         <span>FreshFlow · Vegetable Price Dashboard</span>
-        <a href="#top" onClick={(event) => {
-          event.preventDefault();
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }}>
+
+        <a
+          href="#top"
+          onClick={(event) => {
+            event.preventDefault();
+            window.scrollTo({
+              top: 0,
+              behavior: "smooth",
+            });
+          }}
+        >
           Back to top ↑
         </a>
       </footer>

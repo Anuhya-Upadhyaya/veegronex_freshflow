@@ -10,6 +10,11 @@ const navigationItems = [
     end: true,
   },
   {
+    label: "Administrator Management",
+    icon: "♟",
+    path: "/admin/administrators",
+  },
+  {
     label: "Vegetable management",
     icon: "♧",
     path: "/admin/vegetables",

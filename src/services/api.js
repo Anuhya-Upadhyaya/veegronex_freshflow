@@ -1,4 +1,5 @@
-const API_BASE_URL = "http://127.0.0.1:8000/api/v1";
+
+const API_BASE_URL = "/api/v1";
 
 // ============================================================
 // AUTHENTICATION TOKEN MANAGEMENT
@@ -176,6 +177,57 @@ export const loginUser = async (email, password) => {
   });
 };
 
+// Request a password-reset OTP for the supplied email address.
+export const requestPasswordResetOTP = async (email) => {
+  const normalizedEmail =
+    typeof email === "string" ? email.trim().toLowerCase() : "";
+
+  if (!normalizedEmail) {
+    throw new Error("Enter your email address.");
+  }
+
+  return apiRequest("/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email: normalizedEmail }),
+  });
+};
+
+// Verify the OTP and save the user's new password.
+export const resetPasswordWithOTP = async ({
+  email,
+  otp,
+  new_password,
+}) => {
+  const normalizedEmail =
+    typeof email === "string" ? email.trim().toLowerCase() : "";
+  const normalizedOTP = typeof otp === "string" ? otp.trim() : "";
+
+  if (!normalizedEmail) {
+    throw new Error("Enter your email address.");
+  }
+
+  if (!/^\d{6}$/.test(normalizedOTP)) {
+    throw new Error("Enter the six-digit OTP sent to your email.");
+  }
+
+  if (
+    typeof new_password !== "string" ||
+    new_password.length < 8 ||
+    new_password.length > 128
+  ) {
+    throw new Error("Password must contain between 8 and 128 characters.");
+  }
+
+  return apiRequest("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({
+      email: normalizedEmail,
+      otp: normalizedOTP,
+      new_password,
+    }),
+  });
+};
+
 // Admin registration is intentionally not permitted.
 
 export const registerUser = async ({
@@ -252,6 +304,74 @@ export const approveUser = async (userId) => {
 export const deleteUser = async (userId) => {
   return apiRequest(`/admin/users/${userId}`, {
     method: "DELETE",
+  });
+};
+
+// ============================================================
+// ADMIN — ADMINISTRATOR MANAGEMENT
+// ============================================================
+
+export const getAdministrators = async () => {
+  return apiRequest("/admin/admins", {
+    method: "GET",
+  });
+};
+
+export const createAdministrator = async ({
+  full_name,
+  username,
+  email,
+  phone,
+  password,
+  confirm_password,
+}) => {
+  return apiRequest("/admin/admins", {
+    method: "POST",
+    body: JSON.stringify({
+      full_name,
+      username,
+      email,
+      phone,
+      password,
+      confirm_password,
+    }),
+  });
+};
+
+// Delete an existing administrator account.
+export const deleteAdministrator = async (adminId) => {
+  if (!Number.isInteger(Number(adminId)) || Number(adminId) <= 0) {
+    throw new Error("Invalid administrator ID.");
+  }
+
+  return apiRequest(`/admin/admins/${Number(adminId)}`, {
+    method: "DELETE",
+  });
+};
+
+// Update an existing administrator's email.
+// The backend must preserve the existing account identity.
+
+export const updateAdministratorEmail = async (adminId, email) => {
+  const normalizedEmail =
+    typeof email === "string" ? email.trim().toLowerCase() : "";
+
+  if (!Number.isInteger(Number(adminId)) || Number(adminId) <= 0) {
+    throw new Error("Invalid administrator ID.");
+  }
+
+  if (
+    !normalizedEmail ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+  ) {
+    throw new Error("Enter a valid email address.");
+  }
+
+  return apiRequest(`/admin/admins/${adminId}/email`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      email: normalizedEmail,
+    }),
   });
 };
 
@@ -447,16 +567,6 @@ export const decideCorrectionRequest = async (
 };
 
 // ============================================================
-// AI CHAT — ADMIN CHATBOT
-// ============================================================
-
-export const sendChatMessage = async (message) => {
-  return apiRequest("/chat", {
-    method: "POST",
-    body: JSON.stringify({ message }),
-  });
-};
-// ============================================================
 // CUSTOMER SUBMISSIONS
 // ============================================================
 
@@ -499,9 +609,6 @@ export const getCustomerWarehouses = async (customerId) => {
     method: "GET",
   });
 };
-
-
-
 
 // ============================================================
 // USER — CUSTOMER ORDER REQUESTS
@@ -629,6 +736,7 @@ export const getAdminCustomerWarehouses = async (customerId) => {
     { method: "GET" }
   );
 };
+
 // ============================================================
 // ADMIN — CUSTOMER EXCEL DOWNLOAD
 // ============================================================

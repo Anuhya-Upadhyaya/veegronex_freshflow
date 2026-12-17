@@ -684,7 +684,7 @@ Please open the FreshFlow Admin Dashboard to view this submission.
 """
 
     try:
-        send_admin_email(title, email_body)
+        send_admin_email(db, title, email_body)
 
     except Exception:
         logger.exception(
@@ -894,7 +894,7 @@ def create_customer_order_request(
         f"Submitted at: {order.created_at.isoformat()}\n"
     )
     try:
-        send_admin_email(subject, body)
+        send_admin_email(db, subject, body)
     except Exception:
         logger.exception("Order %s was saved, but admin email notification failed", order.id)
 
@@ -1083,7 +1083,7 @@ def create_customer_correction_request(
     )
 
     try:
-        send_admin_email(email_subject, email_body)
+        send_admin_email(db, email_subject, email_body)
 
         logger.info(
             "Admin email sent for customer correction request %s",

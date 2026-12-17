@@ -7,18 +7,15 @@ import AdminLayout from "./components/AdminLayout";
 
 import "./App.css";
 
-// ============================================================
-// LAZY-LOADED PAGES
-// ============================================================
-
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
-
 const UserPage = lazy(() => import("./pages/UserPage"));
-
-
 const AdminPage = lazy(() => import("./pages/AdminPage"));
+
+const AdminManagementPage = lazy(
+  () => import("./pages/AdminManagementPage")
+);
 
 const AdminVegetablesPage = lazy(
   () => import("./pages/AdminVegetablesPage")
@@ -36,42 +33,59 @@ const CustomerInformationPage = lazy(
   () => import("./pages/CustomerInformationPage")
 );
 
-// ============================================================
-// LOADING SCREEN
-// ============================================================
-
 function PageLoader() {
   return (
-    <div className="app-loading" role="status" aria-live="polite">
-      <div className="loading-spinner" aria-hidden="true" />
+    <div
+      className="app-loading"
+      role="status"
+      aria-live="polite"
+    >
+      <div
+        className="loading-spinner"
+        aria-hidden="true"
+      />
+
       <h2>FreshFlow</h2>
+
       <p>Preparing your dashboard...</p>
     </div>
   );
 }
-
-// ============================================================
-// APPLICATION ROUTES
-// ============================================================
 
 function App() {
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
 
-        {/* ==================================================
-            PUBLIC PAGES
-        ================================================== */}
+        {/* PUBLIC PAGES */}
 
-        <Route path="/" element={<LandingPage />} />
+        <Route
+          path="/"
+          element={<LandingPage />}
+        />
 
-        <Route path="/login" element={<Login />} />
+        {/* USER LOGIN */}
 
-        <Route path="/register" element={<Register />} />
+        <Route
+          path="/login"
+          element={<Login />}
+        />
 
-        {/* ==================================================
-            EMPLOYEE PORTAL
-        ================================================== */}
+        {/* SEPARATE ADMINISTRATOR LOGIN */}
+
+        <Route
+          path="/adminlogin"
+          element={<Login adminOnly />}
+        />
+
+        {/* USER REGISTRATION */}
+
+        <Route
+          path="/register"
+          element={<Register />}
+        />
+
+        {/* USER DASHBOARD ROUTES */}
 
         <Route
           path="/user"
@@ -109,10 +123,7 @@ function App() {
           }
         />
 
-
-        {/* ==================================================
-            ADMIN PORTAL
-        ================================================== */}
+        {/* ADMINISTRATOR DASHBOARD ROUTES */}
 
         <Route
           element={
@@ -125,6 +136,11 @@ function App() {
           <Route
             path="/admin"
             element={<AdminPage />}
+          />
+
+          <Route
+            path="/admin/administrators"
+            element={<AdminManagementPage />}
           />
 
           <Route
@@ -149,10 +165,7 @@ function App() {
 
         </Route>
 
-
-        {/* ==================================================
-            UNKNOWN ROUTES
-        ================================================== */}
+        {/* UNKNOWN ROUTES */}
 
         <Route
           path="*"

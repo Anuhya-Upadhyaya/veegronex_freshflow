@@ -1,0 +1,206 @@
+/* FreshFlow login typography only.
+   This file intentionally changes fonts, font sizes, weights, line heights,
+   and letter spacing. It does not change layout, spacing, dimensions, colors,
+   borders, backgrounds, or component positioning. */
+
+.login-page {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+}
+
+/* Brand mark and company name */
+.login-page .logo-placeholder {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -1.2px;
+}
+
+.login-page .company-name {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(30px, 2.5vw, 36px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.7px;
+}
+
+/* Left hero panel */
+.login-page .hero-label {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 1.7px;
+}
+
+.login-page .hero-content h1 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(43px, 4vw, 62px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -1.5px;
+}
+
+.login-page .hero-content p {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.75;
+  letter-spacing: 0;
+}
+
+.login-page .hero-bottom-line {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 1.1px;
+}
+
+/* Login card headings and supporting text */
+.login-page .login-portal-label {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 1px;
+}
+
+.login-page .login-card h3 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(32px, 2.8vw, 40px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.8px;
+}
+
+.login-page .login-description {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.65;
+  letter-spacing: 0;
+}
+
+/* Form labels, fields, and links */
+.login-page .input-group label {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.7px;
+}
+
+.login-page .input-group input {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.login-page .input-group input::placeholder {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.login-page .forgot-password button {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.login-page .login-button {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+}
+
+.login-page .register-link {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.login-page .register-link a,
+.login-page .register-link button {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+/* Informational and status text */
+.login-page .demo-box {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+}
+
+.login-page .demo-box strong {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+}
+
+.login-page .demo-box p {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.login-page .security-info {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+
+.login-page .back-to-home {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.login-page .login-error {
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.55;
+}
+
+/* Keep the typography comfortable on smaller screens without changing layout. */
+@media (max-width: 700px) {
+  .login-page .company-name {
+    font-size: 27px;
+  }
+
+  .login-page .hero-content h1 {
+    font-size: 39px;
+  }
+
+  .login-page .hero-content p {
+    font-size: 14px;
+  }
+
+  .login-page .login-card h3 {
+    font-size: 30px;
+  }
+
+  .login-page .login-description {
+    font-size: 14px;
+  }
+
+  .login-page .input-group input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .login-page .company-name {
+    font-size: 24px;
+  }
+
+  .login-page .hero-content h1 {
+    font-size: 34px;
+  }
+
+  .login-page .login-card h3 {
+    font-size: 27px;
+  }
+}

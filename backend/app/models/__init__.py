@@ -19,6 +19,9 @@ from app.models.notification import Notification
 # User session model
 from app.models.user_session import UserSession
 
+# Password reset OTP model
+from app.models.password_reset_otp import PasswordResetOTP
+
 # Customer status history and order request models
 from app.models.customer_activity import (
     CustomerStatusHistory,
@@ -40,6 +43,7 @@ __all__ = [
     "CustomerProfile",
     "Notification",
     "UserSession",
+    "PasswordResetOTP",
     "CustomerStatusHistory",
     "CustomerOrderRequest",
 ]

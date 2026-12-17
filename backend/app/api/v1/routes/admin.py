@@ -1,26 +1,390 @@
+
+import logging
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, EmailStr
 
 from sqlalchemy import and_, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
 from app.db.session import get_db
 from app.models.user import User
+from app.models.role import Role
 from app.models.user_session import UserSession
 from app.models.price_entry import PriceEntry
 from app.models.correction_request import PriceCorrectionRequest
 from app.schemas.price_entry import PriceEntryResponse, PriceCorrectionDecision
-from app.schemas.auth import AdminUserResponse
+from app.schemas.auth import AdminCreateRequest, AdminUserResponse
 from app.services.auth import approve_user, delete_user, get_all_users
-from app.services.notifications import notify_user
+from app.services.notifications import notify_admins, notify_user, send_admin_email
+from app.core.security import hash_password
 
 from app.models.customer import Customer
 from app.models.customer_correction_request import CustomerCorrectionRequest
 
 from app.schemas.customer import CustomerCorrectionDecision
+
+
 router = APIRouter(prefix="/admin", tags=["Administration"])
+logger = logging.getLogger(__name__)
+
+
+class AdminEmailUpdateRequest(BaseModel):
+    """Validated payload for changing an administrator email address."""
+
+    email: EmailStr
+
+
+# ==========================================================
+# ADMINISTRATOR MANAGEMENT
+# ==========================================================
+
+def _admin_response(user: User) -> dict:
+    return {
+        "id": user.id,
+        "username": user.username,
+        "full_name": user.full_name,
+        "email": user.email,
+        "phone": user.phone,
+        "role": user.role.name if user.role else None,
+        "status": user.status,
+        "email_verified": user.email_verified,
+        "mfa_enabled": user.mfa_enabled,
+        "created_at": user.created_at,
+        "approved_at": user.approved_at,
+        "approved_by": user.approved_by,
+    }
+
+
+@router.get("/admins", response_model=list[AdminUserResponse])
+def list_administrators(
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """List administrator accounts; approved admins have equal access."""
+
+    admins = db.scalars(
+        select(User)
+        .join(Role, User.role_id == Role.id)
+        .where(Role.name == "admin")
+        .order_by(User.created_at.asc(), User.id.asc())
+    ).all()
+
+    return [_admin_response(admin) for admin in admins]
+
+
+@router.patch(
+    "/admins/{admin_id}/email",
+    response_model=AdminUserResponse,
+)
+def update_administrator_email(
+    admin_id: int,
+    payload: AdminEmailUpdateRequest,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Change an administrator email without replacing their account."""
+
+    target_admin = db.scalar(
+        select(User)
+        .join(Role, User.role_id == Role.id)
+        .where(User.id == admin_id, Role.name == "admin")
+    )
+
+    if target_admin is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Administrator account not found.",
+        )
+
+    new_email = str(payload.email).strip().lower()
+
+    existing_user = db.scalar(
+        select(User).where(
+            func.lower(User.email) == new_email,
+            User.id != target_admin.id,
+        )
+    )
+
+    if existing_user is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="That email address is already registered to another account.",
+        )
+
+    old_email = target_admin.email
+
+    if old_email.lower() == new_email:
+        return _admin_response(target_admin)
+
+    # Update this existing row only.
+    target_admin.email = new_email
+
+    # The new address has not yet been verified.
+    target_admin.email_verified = False
+
+    try:
+        db.flush()
+
+        notify_admins(
+            db,
+            "Administrator email updated",
+            (
+                f"{current_admin.full_name or current_admin.username} updated "
+                f"the email address for administrator "
+                f"{target_admin.full_name or target_admin.username}."
+            ),
+            "admin_management",
+        )
+
+        db.commit()
+        db.refresh(target_admin)
+
+    except IntegrityError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="That email address is already registered to another account.",
+        ) from exc
+
+    except Exception:
+        db.rollback()
+
+        logger.exception(
+            "Unable to update email for administrator ID %s.",
+            admin_id,
+        )
+
+        raise
+
+    logger.info(
+        "Administrator email updated: admin_id=%s actor_id=%s",
+        target_admin.id,
+        current_admin.id,
+    )
+
+    return _admin_response(target_admin)
+
+
+@router.post(
+    "/admins",
+    response_model=AdminUserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_administrator(
+    payload: AdminCreateRequest,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Create an approved administrator through an authenticated admin."""
+
+    username = payload.username.strip()
+    full_name = payload.full_name.strip()
+    email = str(payload.email).strip().lower()
+    phone = payload.phone.strip()
+
+    duplicate = db.scalar(
+        select(User).where(
+            (func.lower(User.username) == username.lower())
+            | (func.lower(User.email) == email)
+            | (User.phone == phone)
+        )
+    )
+
+    if duplicate is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username, email address, or phone number is already registered.",
+        )
+
+    admin_role = db.scalar(
+        select(Role).where(Role.name == "admin")
+    )
+
+    if admin_role is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="The admin role is missing. Apply the latest database migrations.",
+        )
+
+    now = datetime.now(timezone.utc)
+
+    new_admin = User(
+        full_name=full_name,
+        username=username,
+        email=email,
+        phone=phone,
+        password_hash=hash_password(payload.password),
+        role_id=admin_role.id,
+        status="approved",
+        email_verified=False,
+        mfa_enabled=False,
+        approved_at=now,
+        approved_by=current_admin.id,
+    )
+
+    try:
+        db.add(new_admin)
+        db.flush()
+
+        title = "New administrator added"
+
+        message = (
+            f"{current_admin.full_name or current_admin.username} added "
+            f"{new_admin.full_name} ({new_admin.email}) as an administrator."
+        )
+
+        notify_admins(
+            db,
+            title,
+            message,
+            "admin_management",
+        )
+
+        db.commit()
+        db.refresh(new_admin)
+
+    except IntegrityError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username, email address, or phone number is already registered.",
+        ) from exc
+
+    except Exception:
+        db.rollback()
+
+        logger.exception("Unable to create administrator account.")
+        raise
+
+    email_body = (
+        "A new administrator account has been created in FreshFlow.\n\n"
+        f"Name: {new_admin.full_name}\n"
+        f"Email: {new_admin.email}\n"
+        f"Created by: {current_admin.full_name or current_admin.username}\n"
+        f"Created at: {new_admin.created_at.isoformat()}\n\n"
+        "The new administrator should receive their initial password "
+        "through a secure channel. Do not send passwords by email."
+    )
+
+    try:
+        send_admin_email(db, title, email_body)
+
+    except Exception:
+        logger.exception(
+            "Administrator %s was created, but notification email delivery failed.",
+            new_admin.id,
+        )
+
+    return _admin_response(new_admin)
+
+
+# ==========================================================
+# DELETE ADMINISTRATOR
+# ==========================================================
+
+@router.delete("/admins/{admin_id}")
+def delete_administrator(
+    admin_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Delete an administrator account safely."""
+
+    target_admin = db.scalar(
+        select(User)
+        .join(Role, User.role_id == Role.id)
+        .where(
+            User.id == admin_id,
+            Role.name == "admin",
+        )
+    )
+
+    if target_admin is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Administrator account not found.",
+        )
+
+    # Prevent an administrator from deleting their own account.
+    if target_admin.id == current_admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot delete your own administrator account.",
+        )
+
+    # Count existing administrator accounts.
+    admin_count = db.scalar(
+        select(func.count(User.id))
+        .join(Role, User.role_id == Role.id)
+        .where(Role.name == "admin")
+    ) or 0
+
+    # Retain at least one administrator account.
+    if admin_count <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The last administrator account cannot be deleted.",
+        )
+
+    deleted_admin_id = target_admin.id
+    deleted_admin_name = (
+        target_admin.full_name or target_admin.username
+    )
+
+    try:
+        # Remove sessions belonging to the administrator.
+        db.query(UserSession).filter(
+            UserSession.user_id == deleted_admin_id
+        ).delete(synchronize_session=False)
+
+        # Delete the administrator account.
+        db.delete(target_admin)
+
+        db.commit()
+
+    except IntegrityError as exc:
+        db.rollback()
+
+        logger.exception(
+            "Unable to delete administrator ID %s because related records exist.",
+            admin_id,
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "This administrator cannot be deleted because other "
+                "records are associated with the account."
+            ),
+        ) from exc
+
+    except Exception:
+        db.rollback()
+
+        logger.exception(
+            "Unable to delete administrator ID %s.",
+            admin_id,
+        )
+
+        raise
+
+    logger.info(
+        "Administrator deleted: admin_id=%s actor_id=%s",
+        deleted_admin_id,
+        current_admin.id,
+    )
+
+    return {
+        "message": "Administrator deleted successfully.",
+        "admin_id": deleted_admin_id,
+        "admin_name": deleted_admin_name,
+    }
 
 
 # ==========================================================
@@ -192,9 +556,7 @@ def get_price_analytics(
     analytics date range.
     """
 
-    # ------------------------------------------------------
-    # 1. Validate the selected date range
-    # ------------------------------------------------------
+    # 1. Validate the selected date range.
 
     if start_date and end_date and start_date > end_date:
         raise HTTPException(
@@ -202,9 +564,7 @@ def get_price_analytics(
             detail="Start date cannot be after end date",
         )
 
-    # ------------------------------------------------------
-    # 2. Apply existing analytics filters
-    # ------------------------------------------------------
+    # 2. Apply existing analytics filters.
 
     conditions = []
 
@@ -240,9 +600,7 @@ def get_price_analytics(
         for entry in entries
     ]
 
-    # ------------------------------------------------------
-    # 3. Calculate existing summary statistics
-    # ------------------------------------------------------
+    # 3. Calculate summary statistics.
 
     summary = {
         "total_entries": len(entries),
@@ -260,14 +618,11 @@ def get_price_analytics(
         ) if prices else 0,
     }
 
-    # ------------------------------------------------------
-    # 4. Group filtered entries by vegetable and unit
-    # ------------------------------------------------------
+    # 4. Group filtered entries by vegetable and unit.
 
     grouped = {}
 
     for entry in entries:
-
         key = (
             entry.vegetable,
             entry.unit,
@@ -282,14 +637,7 @@ def get_price_analytics(
             "created_at": entry.created_at.isoformat(),
         })
 
-    # ------------------------------------------------------
-    # 5. Fetch daily averages from ALL historical records
-    # ------------------------------------------------------
-
-    # Important:
-    # Do not apply start_date or end_date here.
-    # The latest price difference must use the complete
-    # historical dataset, regardless of dashboard filters.
+    # 5. Fetch daily averages from all historical records.
 
     historical_conditions = []
 
@@ -323,14 +671,11 @@ def get_price_analytics(
         historical_statement
     ).all()
 
-    # ------------------------------------------------------
-    # 6. Group historical daily averages
-    # ------------------------------------------------------
+    # 6. Group historical daily averages.
 
     historical_prices = {}
 
     for row in historical_rows:
-
         key = (
             row.vegetable,
             row.unit,
@@ -344,24 +689,18 @@ def get_price_analytics(
             "average_price": float(row.average_price),
         })
 
-    # ------------------------------------------------------
-    # 7. Calculate the latest historical price difference
-    # ------------------------------------------------------
+    # 7. Calculate latest historical price differences.
 
     latest_price_differences = {}
 
     for key, daily_values in historical_prices.items():
 
-        # Sort by date, oldest to newest.
         daily_values.sort(
             key=lambda item: item["date"]
         )
 
-        # At least two distinct recorded dates are required.
         if len(daily_values) >= 2:
-
             latest_average = daily_values[-1]["average_price"]
-
             previous_average = daily_values[-2]["average_price"]
 
             latest_price_differences[key] = round(
@@ -372,9 +711,7 @@ def get_price_analytics(
         else:
             latest_price_differences[key] = None
 
-    # ------------------------------------------------------
-    # 8. Build vegetable comparison results
-    # ------------------------------------------------------
+    # 8. Build vegetable comparison results.
 
     comparisons = []
 
@@ -385,8 +722,6 @@ def get_price_analytics(
             for item in observations
         ]
 
-        # Retrieve the latest historical difference for
-        # this exact vegetable and configured unit.
         price_difference = latest_price_differences.get(
             (name, unit)
         )
@@ -409,15 +744,12 @@ def get_price_analytics(
                 max(values), 2
             ),
 
-            # Latest historical price difference
             "price_difference": price_difference,
 
             "observations": observations,
         })
 
-    # ------------------------------------------------------
-    # 9. Return analytics response
-    # ------------------------------------------------------
+    # 9. Return analytics response.
 
     return {
         "summary": summary,
@@ -588,7 +920,6 @@ def decide_correction_request(
         )
 
     if payload.decision == "approved":
-
         entry.price = correction.proposed_price
         entry.notes = correction.proposed_notes
         entry.last_updated_at = datetime.now(timezone.utc)
@@ -604,7 +935,6 @@ def decide_correction_request(
     correction.reviewed_at = datetime.now(timezone.utc)
 
     if correction.user_id:
-
         notify_user(
             db,
             correction.user_id,
@@ -794,12 +1124,9 @@ def decide_customer_correction_request(
             detail="The user who submitted this request no longer exists",
         )
 
-    # ------------------------------------------------------
-    # 1. Update the original Customer record only on approval
-    # ------------------------------------------------------
+    # Update the original Customer record only on approval.
 
     if payload.decision == "approved":
-
         proposed = correction.proposed_details
 
         editable_fields = {
@@ -828,9 +1155,7 @@ def decide_customer_correction_request(
             if field in proposed:
                 setattr(customer, field, proposed[field])
 
-    # ------------------------------------------------------
-    # 2. Record the Admin decision
-    # ------------------------------------------------------
+    # Record the Admin decision.
 
     correction.status = payload.decision
 
@@ -843,6 +1168,7 @@ def decide_customer_correction_request(
 
     try:
         db.commit()
+
         db.refresh(correction)
         db.refresh(customer)
 
@@ -850,9 +1176,7 @@ def decide_customer_correction_request(
         db.rollback()
         raise
 
-    # ------------------------------------------------------
-    # 3. Notify the user after the decision is saved
-    # ------------------------------------------------------
+    # Notify the user after the decision is saved.
 
     try:
         note_text = (
@@ -884,12 +1208,14 @@ def decide_customer_correction_request(
         "message": (
             f"Customer correction request {payload.decision}"
         ),
+
         "request": _admin_customer_correction_payload(
             correction,
             customer,
             submitter,
         ),
     }
+
 
 # ==========================================================
 # ONLINE USERS

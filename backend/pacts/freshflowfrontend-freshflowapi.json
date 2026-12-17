@@ -1,0 +1,31 @@
+{
+  "consumer": {
+    "name": "FreshFlowFrontend"
+  },
+  "provider": {
+    "name": "FreshFlowAPI"
+  },
+  "interactions": [
+    {
+      "description": "a request for the API health status",
+      "request": {
+        "method": "GET",
+        "path": "/health"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "status": "healthy"
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "2.0.0"
+    }
+  }
+}
